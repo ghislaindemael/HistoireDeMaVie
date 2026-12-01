@@ -197,8 +197,8 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A10000020000000000000001 /* HDMVWidgets */,
 				A10000010000000000000001 /* SharedLiveActivity */,
+				A10000020000000000000001 /* HDMVWidgets */,
 			);
 			name = HDMVWidgets;
 			productName = HDMVWidgets;
