@@ -48,10 +48,10 @@ struct HDMVApp: App {
         }
     }()
     
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject var settings = SettingsStore.shared
     @StateObject var appNavigator = AppNavigator.shared
     @StateObject private var vaultService = VaultImportService.shared
-    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         TripLiveActivityCoordinator.shared.onStopTrip = {
@@ -68,16 +68,12 @@ struct HDMVApp: App {
                                 in: HDMVApp.sharedModelContainer.mainContext
                             )
                         }
-                        .onChange(of: scenePhase) { _, newPhase in
-                            if newPhase == .active {
-                                Task {
-                                    await TripLiveActivityService.shared.syncWithOngoingTrip(
-                                        in: HDMVApp.sharedModelContainer.mainContext
-                                    )
-                                }
+                        .onAppear {
+                            AutoPushService.shared.configure(modelContainer: HDMVApp.sharedModelContainer)
+                            Task {
+                                await AutoPushService.shared.triggerAutoPush(reason: "app launch")
                             }
                         }
-                        .onAppear {}
                         .onOpenURL { url in
                             vaultService.handleIncomingURL(url)
                         }
@@ -95,6 +91,20 @@ struct HDMVApp: App {
         .modelContainer(HDMVApp.sharedModelContainer)
         .environmentObject(settings)
         .environmentObject(appNavigator)
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background {
+                Task {
+                    await AutoPushService.shared.triggerAutoPush(reason: "background")
+                }
+            } else if newPhase == .active {
+                Task {
+                    await TripLiveActivityService.shared.syncWithOngoingTrip(
+                        in: HDMVApp.sharedModelContainer.mainContext
+                    )
+                    await AutoPushService.shared.triggerAutoPush(reason: "active")
+                }
+            }
+        }
         
     }
 }
