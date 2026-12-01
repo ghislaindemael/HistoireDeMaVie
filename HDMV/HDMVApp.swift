@@ -51,11 +51,32 @@ struct HDMVApp: App {
     @StateObject var settings = SettingsStore.shared
     @StateObject var appNavigator = AppNavigator.shared
     @StateObject private var vaultService = VaultImportService.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        TripLiveActivityCoordinator.shared.onStopTrip = {
+            await TripLiveActivityService.shared.stopOngoingTrip(in: HDMVApp.sharedModelContainer)
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
                     AppView()
                         .withGlobalToasts()
+                        .task {
+                            await TripLiveActivityService.shared.syncWithOngoingTrip(
+                                in: HDMVApp.sharedModelContainer.mainContext
+                            )
+                        }
+                        .onChange(of: scenePhase) { _, newPhase in
+                            if newPhase == .active {
+                                Task {
+                                    await TripLiveActivityService.shared.syncWithOngoingTrip(
+                                        in: HDMVApp.sharedModelContainer.mainContext
+                                    )
+                                }
+                            }
+                        }
                         .onAppear {}
                         .onOpenURL { url in
                             vaultService.handleIncomingURL(url)

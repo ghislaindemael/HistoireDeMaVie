@@ -445,6 +445,11 @@ extension Trip {
         newTrip.setParent(parent)
         context.insert(newTrip)
         try? context.save()
+        if newTrip.timeEnd == nil {
+            Task { @MainActor in
+                await TripLiveActivityService.shared.syncWithOngoingTrip(in: context)
+            }
+        }
         return newTrip
     }
 }

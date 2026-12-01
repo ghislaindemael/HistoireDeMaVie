@@ -17,6 +17,25 @@ class MyActivitiesPageViewModel: ObservableObject {
     private var modelContext: ModelContext?
     private var masterSyncer: MasterSyncer?
     private var settings: SettingsStore = SettingsStore.shared
+    private var liveActivityObserver: NSObjectProtocol?
+
+    init() {
+        liveActivityObserver = NotificationCenter.default.addObserver(
+            forName: .tripDidStopFromLiveActivity,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.fetchDailyData()
+            }
+        }
+    }
+
+    deinit {
+        if let observer = liveActivityObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
 
     @Published var isLoading: Bool = false
     
@@ -366,6 +385,9 @@ class MyActivitiesPageViewModel: ObservableObject {
             }
             trip.markAsModified()
             try context.save()
+            Task { @MainActor in
+                await TripLiveActivityService.shared.syncWithOngoingTrip(in: context)
+            }
         } catch {
             print("Failed to end trip: \(error)")
         }

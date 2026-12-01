@@ -137,4 +137,11 @@ class TripDetailSheetViewModel: BaseDetailSheetViewModel<Trip, TripEditor> {
         
         try? modelContext.save()
     }
+
+    override func onDone() {
+        super.onDone()
+        Task { @MainActor in
+            await TripLiveActivityService.shared.syncWithOngoingTrip(in: modelContext)
+        }
+    }
 }
