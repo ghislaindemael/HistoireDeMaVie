@@ -20,6 +20,7 @@ final class Place: CatalogueModel, EditableModel {
     var address: String?
     var isVirtual: Bool = false
     var placeTypeRid: Int?
+    var secondaryPlaceTypeRids: [Int] = []
 
     var cache: Bool = false
     var archived: Bool = false
@@ -86,6 +87,7 @@ final class Place: CatalogueModel, EditableModel {
          isVirtual: Bool = false,
          placeTypeRid: Int? = nil,
          placeType: PlaceType? = nil,
+         secondaryPlaceTypeRids: [Int] = [],
          cache: Bool = false,
          archived: Bool = false,
          isFavorite: Bool = false,
@@ -101,6 +103,7 @@ final class Place: CatalogueModel, EditableModel {
         self.isVirtual = isVirtual
         self.placeTypeRid = placeTypeRid
         self.placeType = placeType
+        self.secondaryPlaceTypeRids = secondaryPlaceTypeRids
         self.cache = cache
         self.archived = archived
         self.isFavorite = isFavorite
@@ -123,6 +126,7 @@ final class Place: CatalogueModel, EditableModel {
             address: dto.address,
             isVirtual: dto.is_virtual ?? false,
             placeTypeRid: dto.place_type_id,
+            secondaryPlaceTypeRids: dto.secondary_place_type_ids ?? [],
             archived: dto.archived,
             allowedVehicleRids: dto.allowed_vehicle_ids ?? [],
             allowedVehicleTypeSlugs: dto.allowed_vehicle_type_slugs ?? [],
@@ -138,6 +142,7 @@ final class Place: CatalogueModel, EditableModel {
         self.address = dto.address
         self.isVirtual = dto.is_virtual ?? false
         self.placeTypeRid = dto.place_type_id
+        self.secondaryPlaceTypeRids = dto.secondary_place_type_ids ?? []
         self.archived = dto.archived
         self.allowedVehicleRids = dto.allowed_vehicle_ids ?? []
         self.allowedVehicleTypeSlugs = dto.allowed_vehicle_type_slugs ?? []
@@ -147,6 +152,14 @@ final class Place: CatalogueModel, EditableModel {
             self.options_details = nil
         }
         self.syncStatusRaw = SyncStatus.synced.rawValue
+    }
+    
+    var allPlaceTypeRids: Set<Int> {
+        var rids = Set(secondaryPlaceTypeRids)
+        if let primaryRid = placeTypeRid ?? placeType?.rid {
+            rids.insert(primaryRid)
+        }
+        return rids
     }
     
     func isValid() -> Bool {
@@ -159,6 +172,19 @@ final class Place: CatalogueModel, EditableModel {
         }
         if let cRid = self.cityRid, let context = self.modelContext {
             let predicate = #Predicate<City> { $0.rid == cRid }
+            var descriptor = FetchDescriptor(predicate: predicate)
+            descriptor.fetchLimit = 1
+            return try? context.fetch(descriptor).first
+        }
+        return nil
+    }
+    
+    var resolvedPlaceType: PlaceType? {
+        if let placeType = self.placeType {
+            return placeType
+        }
+        if let ptRid = self.placeTypeRid, let context = self.modelContext {
+            let predicate = #Predicate<PlaceType> { $0.rid == ptRid }
             var descriptor = FetchDescriptor(predicate: predicate)
             descriptor.fetchLimit = 1
             return try? context.fetch(descriptor).first
@@ -391,6 +417,7 @@ struct PlaceDTO: Codable, Identifiable, Sendable {
     var address: String?
     var is_virtual: Bool?
     var place_type_id: Int?
+    var secondary_place_type_ids: [Int]?
     var allowed_vehicle_ids: [Int]?
     var allowed_vehicle_type_slugs: [String]?
     var options_details: PlaceOptions?
@@ -405,6 +432,7 @@ struct PlacePayload: Codable, InitializableWithModel {
     var address: String?
     var is_virtual: Bool
     var place_type_id: Int?
+    var secondary_place_type_ids: [Int]?
     var allowed_vehicle_ids: [Int]?
     var allowed_vehicle_type_slugs: [String]?
     var options_details: PlaceOptions?
@@ -419,6 +447,7 @@ struct PlacePayload: Codable, InitializableWithModel {
         self.address = place.address
         self.is_virtual = place.isVirtual
         self.place_type_id = place.placeTypeRid ?? place.placeType?.rid
+        self.secondary_place_type_ids = place.secondaryPlaceTypeRids.isEmpty ? nil : place.secondaryPlaceTypeRids
         self.allowed_vehicle_ids = place.allowedVehicleRids.isEmpty ? nil : place.allowedVehicleRids
         self.allowed_vehicle_type_slugs = place.allowedVehicleTypeSlugs.isEmpty ? nil : place.allowedVehicleTypeSlugs
         self.options_details = place.decodedOptions
@@ -435,6 +464,7 @@ struct PlaceEditor: CachableModel, EditorProtocol {
     var isVirtual: Bool = false
     var placeTypeRid: Int?
     var placeType: PlaceType?
+    var secondaryPlaceTypeRids: [Int]
     var cache: Bool
     var archived: Bool
     var isFavorite: Bool
@@ -463,6 +493,7 @@ struct PlaceEditor: CachableModel, EditorProtocol {
         self.isVirtual = place.isVirtual
         self.placeTypeRid = place.placeTypeRid
         self.placeType = place.placeType
+        self.secondaryPlaceTypeRids = place.secondaryPlaceTypeRids
         self.cache = place.cache
         self.archived = place.archived
         self.isFavorite = place.isFavorite
@@ -477,8 +508,13 @@ struct PlaceEditor: CachableModel, EditorProtocol {
         place.cityRid = self.cityRid
         place.address = self.address
         place.isVirtual = self.isVirtual
-        place.placeTypeRid = self.placeTypeRid ?? self.placeType?.rid
         place.placeType = self.placeType
+        place.placeTypeRid = self.placeTypeRid
+        if let primaryRid = self.placeTypeRid {
+            place.secondaryPlaceTypeRids = self.secondaryPlaceTypeRids.filter { $0 != primaryRid }
+        } else {
+            place.secondaryPlaceTypeRids = self.secondaryPlaceTypeRids
+        }
         place.cache = self.cache
         place.archived = self.archived
         place.isFavorite = self.isFavorite

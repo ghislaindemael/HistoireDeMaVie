@@ -20,12 +20,6 @@ struct DataLogOptionsPage: View {
     @State private var searchText: String = ""
     @State private var expandedCategories: Set<String> = []
     
-    private struct CategoryGroup: Identifiable {
-        var id: String { name }
-        let name: String
-        let options: [DataLogOption]
-    }
-    
     private var filteredOptions: [DataLogOption] {
         guard !searchText.isEmpty else { return options }
         return options.filter { option in
@@ -43,41 +37,18 @@ struct DataLogOptionsPage: View {
         filteredOptions.filter { !$0.slug.hasPrefix("!") && $0.slug != "unset" }
     }
     
-    private var categoryGroups: [CategoryGroup] {
-        let grouped = Dictionary(grouping: categorizedOptions) { option -> String in
-            let cat = option.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return cat.isEmpty ? "General" : cat
-        }
-        
-        return grouped.map { name, options in
-            CategoryGroup(
-                name: name,
-                options: options.sorted {
-                    $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-                }
-            )
-        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-    
-    private func isCategoryExpanded(_ categoryName: String) -> Binding<Bool> {
-        Binding(
-            get: {
-                if !searchText.isEmpty { return true }
-                return expandedCategories.contains(categoryName)
-            },
-            set: { isExpanded in
-                if isExpanded {
-                    expandedCategories.insert(categoryName)
-                } else {
-                    expandedCategories.remove(categoryName)
-                }
-            }
+    private var folderTree: CategoryFolderTreeResult<DataLogOption> {
+        CategoryFolderNode.buildTree(
+            from: categorizedOptions,
+            category: { $0.category },
+            uncategorizedFolderName: "General",
+            itemSort: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         )
     }
     
     private var allCategoriesExpanded: Bool {
-        let allNames = Set(categoryGroups.map(\.name))
-        return !allNames.isEmpty && allNames.isSubset(of: expandedCategories)
+        let allIds = folderTree.allFolderIds
+        return !allIds.isEmpty && allIds.isSubset(of: expandedCategories)
     }
     
     private func toggleExpandAll() {
@@ -85,7 +56,7 @@ struct DataLogOptionsPage: View {
             if allCategoriesExpanded {
                 expandedCategories.removeAll()
             } else {
-                expandedCategories = Set(categoryGroups.map(\.name))
+                expandedCategories = folderTree.allFolderIds
             }
         }
     }
@@ -198,26 +169,13 @@ struct DataLogOptionsPage: View {
                         }
                     }
                     
-                    ForEach(categoryGroups) { group in
-                        DisclosureGroup(isExpanded: isCategoryExpanded(group.name)) {
-                            ForEach(group.options) { option in
-                                optionRow(option)
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "folder")
-                                    .foregroundStyle(.blue)
-                                Text(group.name)
-                                    .font(.headline)
-                                Spacer()
-                                Text("\(group.options.count)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
-                                    .background(Color.secondary.opacity(0.12))
-                                    .clipShape(Capsule())
-                            }
+                    ForEach(folderTree.folders) { folder in
+                        CategoryFolderNodeView(
+                            node: folder,
+                            expandedPaths: $expandedCategories,
+                            forceExpand: !searchText.isEmpty
+                        ) { option in
+                            optionRow(option)
                         }
                     }
                 }

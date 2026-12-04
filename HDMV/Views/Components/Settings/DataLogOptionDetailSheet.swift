@@ -57,10 +57,10 @@ struct DataLogOptionDetailSheet: View {
                             }
                         }
                     }
-                    TextField("Category", text: Binding(
-                        get: { viewModel.editor.category ?? "" },
-                        set: { viewModel.editor.category = $0.isEmpty ? nil : $0 }
-                    ))
+                    CategoryPathField(
+                        category: $viewModel.editor.category,
+                        existingCategories: allOptions.map(\.category)
+                    )
                 }
                 
                 Section("Type") {

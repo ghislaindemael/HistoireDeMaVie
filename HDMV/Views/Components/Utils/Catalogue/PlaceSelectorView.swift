@@ -15,6 +15,7 @@ struct PlaceSelectorView: View {
     @Binding var selectedPlace: Place?
     var linkedPlaceRid: Int?
     var selectedVehicle: Vehicle?
+    var selectedActivity: Activity?
     var targetDate: Date?
     var disableSuggestion: Bool
     var isForTrip: Bool
@@ -27,14 +28,22 @@ struct PlaceSelectorView: View {
     
     @State private var suggestedPlace: Place?
     @State private var showSuggestion: Bool = true
-    @State private var hasComputedSuggestion: Bool = false
     
     // MARK: - Init
     
-    init(selectedPlace: Binding<Place?>, linkedPlaceRid: Int? = nil, selectedVehicle: Vehicle? = nil, targetDate: Date? = nil, disableSuggestion: Bool = false, isForTrip: Bool = false) {
+    init(
+        selectedPlace: Binding<Place?>,
+        linkedPlaceRid: Int? = nil,
+        selectedVehicle: Vehicle? = nil,
+        selectedActivity: Activity? = nil,
+        targetDate: Date? = nil,
+        disableSuggestion: Bool = false,
+        isForTrip: Bool = false
+    ) {
         self._selectedPlace = selectedPlace
         self.linkedPlaceRid = linkedPlaceRid
         self.selectedVehicle = selectedVehicle
+        self.selectedActivity = selectedActivity
         self.targetDate = targetDate
         self.disableSuggestion = disableSuggestion
         self.isForTrip = isForTrip
@@ -65,6 +74,17 @@ struct PlaceSelectorView: View {
     @Query(FetchDescriptor<TransitLine>())
     private var transitLines: [TransitLine]
     
+    private var hasActiveFilter: Bool {
+        if selectedVehicle != nil {
+            return true
+        }
+        if let activity = selectedActivity,
+           (!activity.allowedPlaceRids.isEmpty || !activity.allowedPlaceTypeRids.isEmpty) {
+            return true
+        }
+        return false
+    }
+    
     private var placesForSelectedCity: [Place] {
         guard let cityId = displayCityId else { return [] }
         let predicate = #Predicate<Place> {
@@ -74,10 +94,43 @@ struct PlaceSelectorView: View {
         let descriptor = FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\Place.name)])
         let allPlacesInCity = (try? modelContext.fetch(descriptor)) ?? []
         
-        return filterPlacesByVehicle(allPlacesInCity)
+        return filterPlaces(allPlacesInCity)
     }
     
-    private func filterPlacesByVehicle(_ places: [Place]) -> [Place] {
+    private func isPlaceAllowedForVehicle(_ place: Place, vehicle: Vehicle) -> Bool {
+        // Rule 1: Transit Line
+        if let vRid = vehicle.rid {
+            let matchingTransitLines = transitLines.filter { $0.allowedVehicleRids?.contains(vRid) == true }
+            if !matchingTransitLines.isEmpty {
+                let allowedPlaceRids = matchingTransitLines.flatMap { $0.stops ?? [] }
+                    .compactMap { $0.station?.placeRid }
+                if let placeRid = place.rid, allowedPlaceRids.contains(placeRid) {
+                    return true
+                }
+            }
+        }
+        
+        // Rule 2, 3, 4: Generic Filtering
+        let emptyIds = place.allowedVehicleRids.isEmpty
+        let emptySlugs = place.allowedVehicleTypeSlugs.isEmpty
+        
+        // Rule 2: Both empty
+        if emptyIds && emptySlugs { return true }
+        
+        // Rule 3: Specific ID
+        if let vRid = vehicle.rid, place.allowedVehicleRids.contains(vRid) {
+            return true
+        }
+        
+        // Rule 4: Broad Type
+        if place.allowedVehicleTypeSlugs.contains(vehicle.typeSlug) {
+            return true
+        }
+        
+        return false
+    }
+    
+    private func filterPlaces(_ places: [Place]) -> [Place] {
         // Option check
         let filteredByOptions = places.filter { place in
             if isForTrip {
@@ -89,39 +142,15 @@ struct PlaceSelectorView: View {
         }
         
         guard !showAllPlaces else { return filteredByOptions }
-        guard let vehicle = selectedVehicle else { return filteredByOptions }
         
         return filteredByOptions.filter { place in
-            // Rule 1: Transit Line
-            if let vRid = vehicle.rid {
-                let matchingTransitLines = transitLines.filter { $0.allowedVehicleRids?.contains(vRid) == true }
-                if !matchingTransitLines.isEmpty {
-                    let allowedPlaceRids = matchingTransitLines.flatMap { $0.stops ?? [] }
-                        .compactMap { $0.station?.placeRid }
-                    if place.rid != nil && allowedPlaceRids.contains(place.rid!) {
-                        return true
-                    }
-                }
+            if let vehicle = selectedVehicle, !isPlaceAllowedForVehicle(place, vehicle: vehicle) {
+                return false
             }
-            
-            // Rule 2, 3, 4: Generic Filtering
-            let emptyIds = place.allowedVehicleRids.isEmpty
-            let emptySlugs = place.allowedVehicleTypeSlugs.isEmpty
-            
-            // Rule 2: Both empty
-            if emptyIds && emptySlugs { return true }
-            
-            // Rule 3: Specific ID
-            if let vRid = vehicle.rid, place.allowedVehicleRids.contains(vRid) {
-                return true
+            if let activity = selectedActivity, !activity.allowsPlace(place) {
+                return false
             }
-            
-            // Rule 4: Broad Type
-            if place.allowedVehicleTypeSlugs.contains(vehicle.typeSlug) {
-                return true
-            }
-            
-            return false
+            return true
         }
     }
 
@@ -167,6 +196,17 @@ struct PlaceSelectorView: View {
             initializeState()
             computeSuggestedPlace()
         }
+        .onChange(of: selectedVehicle?.persistentModelID) { _, _ in
+            showSuggestion = true
+            computeSuggestedPlace()
+        }
+        .onChange(of: selectedActivity?.persistentModelID) { _, _ in
+            showSuggestion = true
+            computeSuggestedPlace()
+        }
+        .onChange(of: targetDate) { _, _ in
+            computeSuggestedPlace()
+        }
     }
     
     // MARK: - Subviews
@@ -205,7 +245,7 @@ struct PlaceSelectorView: View {
             
             if let selected = selectedPlace, !placesForSelectedCity.contains(where: { $0.id == selected.id }) {
                 if selected.cityRid == displayCityId {
-                    Text("\(selected.name) (Uncached)").tag(selected as Place?)
+                    Text(selected.cache ? selected.name : "\(selected.name) (Uncached)").tag(selected as Place?)
                 }
             }
             
@@ -223,7 +263,7 @@ struct PlaceSelectorView: View {
                 Text(place.name).tag(place as Place?)
             }
             
-            if selectedVehicle != nil {
+            if hasActiveFilter {
                 Divider()
                 Toggle("Show all places", isOn: $showAllPlaces)
             }
@@ -264,19 +304,27 @@ struct PlaceSelectorView: View {
         if isForTrip && place.decodedOptions?.reachableInTrip == false {
             return false
         }
+        if let vehicle = selectedVehicle, !isPlaceAllowedForVehicle(place, vehicle: vehicle) {
+            return false
+        }
+        if let activity = selectedActivity, !activity.allowsPlace(place) {
+            return false
+        }
         return true
     }
     
     private func computeSuggestedPlace() {
-        guard !hasComputedSuggestion, !disableSuggestion else { return }
-        hasComputedSuggestion = true
+        guard !disableSuggestion else {
+            self.suggestedPlace = nil
+            return
+        }
         
         let date = targetDate ?? .now
         
         // 1. Fetch latest Trip end place
         let tripsPredicate = #Predicate<Trip> { $0.timeStart <= date }
         var tripsDescriptor = FetchDescriptor(predicate: tripsPredicate, sortBy: [SortDescriptor(\.timeStart, order: .reverse)])
-        tripsDescriptor.fetchLimit = 30
+        tripsDescriptor.fetchLimit = 100
         let recentTrips = (try? modelContext.fetch(tripsDescriptor)) ?? []
         
         var latestTrip: Trip? = nil
@@ -290,10 +338,30 @@ struct PlaceSelectorView: View {
             }
         }
         
+        // Fallback: if a specific vehicle is selected and no valid trip was in the recent window,
+        // look up the latest trip taken with that vehicle.
+        if latestTrip == nil, let vRid = selectedVehicle?.rid {
+            let vehicleTripsPredicate = #Predicate<Trip> { $0.timeStart <= date && $0.vehicleRid == vRid }
+            var vehicleTripsDescriptor = FetchDescriptor(
+                predicate: vehicleTripsPredicate,
+                sortBy: [SortDescriptor(\.timeStart, order: .reverse)]
+            )
+            vehicleTripsDescriptor.fetchLimit = 20
+            let vehicleTrips = (try? modelContext.fetch(vehicleTripsDescriptor)) ?? []
+            for trip in vehicleTrips {
+                guard let end = trip.timeEnd, end <= date, let placeId = trip.placeEndRid else { continue }
+                if let place = trip.placeEnd ?? fetchPlace(withId: placeId), isValidSuggestion(place) {
+                    latestTrip = trip
+                    latestTripPlace = place
+                    break
+                }
+            }
+        }
+        
         // 2. Fetch latest Activity with a Place
         let activitiesPredicate = #Predicate<ActivityInstance> { $0.timeStart <= date }
         var activitiesDescriptor = FetchDescriptor(predicate: activitiesPredicate, sortBy: [SortDescriptor(\.timeStart, order: .reverse)])
-        activitiesDescriptor.fetchLimit = 30 // Check up to 30 recent activities
+        activitiesDescriptor.fetchLimit = 100
         let recentActivities = (try? modelContext.fetch(activitiesDescriptor)) ?? []
         
         var latestActivityWithPlace: ActivityInstance? = nil
@@ -311,6 +379,7 @@ struct PlaceSelectorView: View {
         let activityTime = latestActivityWithPlace?.timeStart ?? .distantPast
         
         if tripTime == .distantPast && activityTime == .distantPast {
+            self.suggestedPlace = nil
             return
         }
         

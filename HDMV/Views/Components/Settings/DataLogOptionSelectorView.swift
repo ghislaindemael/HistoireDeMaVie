@@ -23,12 +23,6 @@ struct DataLogOptionSelectorView: View {
         self.onSelect = onSelect
     }
     
-    private struct CategoryGroup: Identifiable {
-        var id: String { name }
-        let name: String
-        let options: [DataLogOption]
-    }
-    
     private var availableOptions: [DataLogOption] {
         let activeOptions = allOptions.filter { !$0.archived }
         if excludedSlugs.isEmpty {
@@ -55,36 +49,18 @@ struct DataLogOptionSelectorView: View {
         filteredOptions.filter { !$0.slug.hasPrefix("!") && $0.slug != "unset" }
     }
     
-    private var categoryGroups: [CategoryGroup] {
-        let grouped = Dictionary(grouping: categorizedOptions) { option -> String in
-            let cat = option.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return cat.isEmpty ? "General" : cat
-        }
-        
-        return grouped.map { name, options in
-            CategoryGroup(
-                name: name,
-                options: options.sorted {
-                    $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-                }
-            )
-        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    private var folderTree: CategoryFolderTreeResult<DataLogOption> {
+        CategoryFolderNode.buildTree(
+            from: categorizedOptions,
+            category: { $0.category },
+            uncategorizedFolderName: "General",
+            itemSort: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        )
     }
     
-    private func isCategoryExpanded(_ categoryName: String) -> Binding<Bool> {
-        Binding(
-            get: {
-                if !searchText.isEmpty { return true }
-                return expandedCategories.contains(categoryName)
-            },
-            set: { isExpanded in
-                if isExpanded {
-                    expandedCategories.insert(categoryName)
-                } else {
-                    expandedCategories.remove(categoryName)
-                }
-            }
-        )
+    private var allCategoriesExpanded: Bool {
+        let allIds = folderTree.allFolderIds
+        return !allIds.isEmpty && allIds.isSubset(of: expandedCategories)
     }
     
     private var searchBar: some View {
@@ -174,26 +150,13 @@ struct DataLogOptionSelectorView: View {
                         }
                     }
                     
-                    ForEach(categoryGroups) { group in
-                        DisclosureGroup(isExpanded: isCategoryExpanded(group.name)) {
-                            ForEach(group.options) { option in
-                                optionRow(option)
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "folder")
-                                    .foregroundStyle(.blue)
-                                Text(group.name)
-                                    .font(.headline)
-                                Spacer()
-                                Text("\(group.options.count)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
-                                    .background(Color.secondary.opacity(0.12))
-                                    .clipShape(Capsule())
-                            }
+                    ForEach(folderTree.folders) { folder in
+                        CategoryFolderNodeView(
+                            node: folder,
+                            expandedPaths: $expandedCategories,
+                            forceExpand: !searchText.isEmpty
+                        ) { option in
+                            optionRow(option)
                         }
                     }
                 }
@@ -204,7 +167,7 @@ struct DataLogOptionSelectorView: View {
                             systemImage: "slider.horizontal.3",
                             description: Text("All available log options are already added.")
                         )
-                    } else if categoryGroups.isEmpty && !searchText.isEmpty {
+                    } else if folderTree.isEmpty && !searchText.isEmpty {
                         ContentUnavailableView.search(text: searchText)
                     }
                 }
@@ -217,20 +180,20 @@ struct DataLogOptionSelectorView: View {
                         dismiss()
                     }
                 }
-                if !categoryGroups.isEmpty {
+                if !folderTree.folders.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             withAnimation {
-                                if expandedCategories.count == categoryGroups.count {
+                                if allCategoriesExpanded {
                                     expandedCategories.removeAll()
                                 } else {
-                                    expandedCategories = Set(categoryGroups.map(\.name))
+                                    expandedCategories = folderTree.allFolderIds
                                 }
                             }
                         } label: {
-                            Image(systemName: expandedCategories.count == categoryGroups.count ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            Image(systemName: allCategoriesExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                         }
-                        .help(expandedCategories.count == categoryGroups.count ? "Collapse All" : "Expand All")
+                        .help(allCategoriesExpanded ? "Collapse All" : "Expand All")
                     }
                 }
             }

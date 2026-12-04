@@ -149,6 +149,7 @@ struct ActivityInstanceDetailSheet: View {
                     PlaceSelectorView(
                         selectedPlace: detailsPlaceBinding,
                         linkedPlaceRid: viewModel.editor.decodedLogDetails?.place?.placeId,
+                        selectedActivity: selectedActivity,
                         targetDate: viewModel.editor.timeStart
                     )
                 }

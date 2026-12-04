@@ -34,7 +34,35 @@ struct PlaceDetailSheet: View {
                             viewModel.editor.cityRid = newCity?.rid
                         }
                     ))
-                    PlaceTypeSelectorView(selectedPlaceType: $viewModel.editor.placeType)
+                    PlaceTypeSelectorView(
+                        selectedPlaceType: Binding(
+                            get: { viewModel.editor.placeType },
+                            set: { newType in
+                                viewModel.editor.placeType = newType
+                                viewModel.editor.placeTypeRid = newType?.rid
+                                if let newRid = newType?.rid {
+                                    viewModel.editor.secondaryPlaceTypeRids.removeAll { $0 == newRid }
+                                }
+                            }
+                        ),
+                        label: "Primary Place Type"
+                    )
+                    if viewModel.editor.placeType?.allowsSecondaryTypes == true || !viewModel.editor.secondaryPlaceTypeRids.isEmpty {
+                        NavigationLink {
+                            MultiPlaceTypeSelectorView(
+                                selectedRids: $viewModel.editor.secondaryPlaceTypeRids,
+                                excludedRid: viewModel.editor.placeType?.rid ?? viewModel.editor.placeTypeRid,
+                                title: "Secondary Place Types"
+                            )
+                        } label: {
+                            HStack {
+                                Text("Secondary Place Types")
+                                Spacer()
+                                Text("\(viewModel.editor.secondaryPlaceTypeRids.count) selected")
+                                    .foregroundStyle(viewModel.editor.secondaryPlaceTypeRids.isEmpty ? .secondary : .primary)
+                            }
+                        }
+                    }
                     if !viewModel.editor.isVirtual {
                         TextField("Address", text: Binding(
                             get: { viewModel.editor.address ?? "" },

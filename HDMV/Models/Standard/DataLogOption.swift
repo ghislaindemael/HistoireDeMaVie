@@ -201,7 +201,7 @@ struct DataLogOptionPayload: Codable, InitializableWithModel {
         self.slug = model.slug
         self.name = model.name
         self.type = model.typeRaw
-        self.category = model.category
+        self.category = CategoryPathUtils.normalize(model.category)
         self.config = model.config
     }
     
@@ -251,7 +251,7 @@ struct DataLogOptionEditor: CachableModel, EditorProtocol {
         }
         model.name = self.name
         model.type = self.type
-        model.category = self.category
+        model.category = CategoryPathUtils.normalize(self.category)
         model.config = self.config
         model.cache = self.cache
         model.archived = self.archived

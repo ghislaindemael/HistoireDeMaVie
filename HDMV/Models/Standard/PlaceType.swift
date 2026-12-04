@@ -16,6 +16,8 @@ final class PlaceType: CatalogueModel {
     var name: String
     @Attribute(.unique) var slug: String
     var icon: String?
+    var category: String?
+    var allowsSecondaryTypes: Bool = false
     var cache: Bool = true
     var archived: Bool = false
     @Attribute var syncStatusRaw: String = SyncStatus.undef.rawValue
@@ -32,6 +34,8 @@ final class PlaceType: CatalogueModel {
         name: String = "Unset",
         slug: String = "unset",
         icon: String? = nil,
+        category: String? = nil,
+        allowsSecondaryTypes: Bool = false,
         cache: Bool = true,
         archived: Bool = false,
         syncStatus: SyncStatus = .unsynced
@@ -40,6 +44,8 @@ final class PlaceType: CatalogueModel {
         self.name = name
         self.slug = slug
         self.icon = icon
+        self.category = category
+        self.allowsSecondaryTypes = allowsSecondaryTypes
         self.cache = cache
         self.archived = archived
         self.syncStatusRaw = syncStatus.rawValue
@@ -51,6 +57,8 @@ final class PlaceType: CatalogueModel {
             name: dto.name,
             slug: dto.slug,
             icon: dto.icon,
+            category: dto.category,
+            allowsSecondaryTypes: dto.allows_secondary_types ?? false,
             cache: true,
             archived: dto.archived,
             syncStatus: .synced
@@ -62,6 +70,8 @@ final class PlaceType: CatalogueModel {
         self.name = dto.name
         self.slug = dto.slug
         self.icon = dto.icon
+        self.category = dto.category
+        self.allowsSecondaryTypes = dto.allows_secondary_types ?? false
         self.archived = dto.archived
         self.syncStatusRaw = SyncStatus.synced.rawValue
     }
@@ -78,6 +88,8 @@ struct PlaceTypeDTO: Codable, Identifiable, Sendable {
     let name: String
     let slug: String
     let icon: String?
+    let category: String?
+    let allows_secondary_types: Bool?
     let archived: Bool
 }
 
@@ -85,6 +97,8 @@ struct PlaceTypePayload: Codable, InitializableWithModel {
     let name: String
     let slug: String
     let icon: String?
+    let category: String?
+    let allows_secondary_types: Bool
     let archived: Bool
     
     typealias Model = PlaceType
@@ -94,15 +108,19 @@ struct PlaceTypePayload: Codable, InitializableWithModel {
         self.name = type.name
         self.slug = type.slug
         self.icon = type.icon
+        self.category = CategoryPathUtils.normalize(type.category)
+        self.allows_secondary_types = type.allowsSecondaryTypes
         self.archived = type.archived
     }
 }
 
 struct PlaceTypeEditor: CachableModel, EditorProtocol {
     var rid: Int?
-    var slug: String?
+    var slug: String
     var name: String
     var icon: String?
+    var category: String?
+    var allowsSecondaryTypes: Bool = false
     var cache: Bool = true
     var archived: Bool = false
     
@@ -113,6 +131,8 @@ struct PlaceTypeEditor: CachableModel, EditorProtocol {
         self.name = type.name
         self.slug = type.slug
         self.icon = type.icon
+        self.category = type.category
+        self.allowsSecondaryTypes = type.allowsSecondaryTypes
         self.cache = type.cache
         self.archived = type.archived
     }
@@ -120,8 +140,10 @@ struct PlaceTypeEditor: CachableModel, EditorProtocol {
     func apply(to type: PlaceType) {
         type.rid = self.rid
         type.name = self.name
-        type.slug = self.slug ?? type.slug
+        type.slug = self.slug
         type.icon = self.icon
+        type.category = CategoryPathUtils.normalize(self.category)
+        type.allowsSecondaryTypes = self.allowsSecondaryTypes
         type.cache = self.cache
         type.archived = self.archived
     }

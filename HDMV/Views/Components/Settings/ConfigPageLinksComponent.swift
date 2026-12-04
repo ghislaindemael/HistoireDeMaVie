@@ -32,6 +32,7 @@ struct ConfigPageLinksComponent: View {
         ConfigPageLink(title: "Cities", destination: AnyView(CitiesPage())),
         ConfigPageLink(title: "Paths", destination: AnyView(PathsPage())),
         ConfigPageLink(title: "Places", destination: AnyView(PlacesPage())),
+        ConfigPageLink(title: "Place Types", destination: AnyView(PlaceTypesPage())),
         ConfigPageLink(title: "People", destination: AnyView(PeoplePage())),
         ConfigPageLink(title: "Media Items", destination: AnyView(DataMediaItemsPage())),
         ConfigPageLink(title: "Vehicle", destination: AnyView(VehiclesPage())),

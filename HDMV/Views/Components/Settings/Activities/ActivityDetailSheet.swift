@@ -82,6 +82,38 @@ struct ActivityDetailSheet: View {
                     isSelectable: $viewModel.editor.selectable
                 )
                 
+                if !viewModel.editor.isDisallowed(.link_place) {
+                    Section("Place Restrictions") {
+                        NavigationLink {
+                            MultiPlaceSelectorView(
+                                selectedRids: $viewModel.editor.allowedPlaceRids,
+                                title: "Allowed Places"
+                            )
+                        } label: {
+                            HStack {
+                                Text("Allowed Specific Places")
+                                Spacer()
+                                Text("\(viewModel.editor.allowedPlaceRids.count) selected")
+                                    .foregroundStyle(viewModel.editor.allowedPlaceRids.isEmpty ? .secondary : .primary)
+                            }
+                        }
+                        
+                        NavigationLink {
+                            MultiPlaceTypeSelectorView(
+                                selectedRids: $viewModel.editor.allowedPlaceTypeRids,
+                                title: "Allowed Place Types"
+                            )
+                        } label: {
+                            HStack {
+                                Text("Allowed Place Types")
+                                Spacer()
+                                Text("\(viewModel.editor.allowedPlaceTypeRids.count) selected")
+                                    .foregroundStyle(viewModel.editor.allowedPlaceTypeRids.isEmpty ? .secondary : .primary)
+                            }
+                        }
+                    }
+                }
+                
                 if viewModel.editor.parent != nil || viewModel.editor.parentRid != nil {
                     Section("Hierarchy") {
                         Button("Remove from Parent", role: .destructive) {

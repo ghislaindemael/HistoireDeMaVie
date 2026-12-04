@@ -10,13 +10,14 @@ import SwiftData
 
 struct PlaceTypeSelectorView: View {
     @Binding var selectedPlaceType: PlaceType?
+    var label: String = "Place Type"
     
     @Query(filter: #Predicate<PlaceType> { $0.cache == true && $0.archived == false },
            sort: \PlaceType.name)
     private var placeTypes: [PlaceType]
     
     var body: some View {
-        Picker("Place Type", selection: $selectedPlaceType) {
+        Picker(label, selection: $selectedPlaceType) {
             Text("None").tag(nil as PlaceType?)
             ForEach(placeTypes) { type in
                 HStack(spacing: 6) {
