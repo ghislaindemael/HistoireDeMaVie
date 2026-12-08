@@ -41,8 +41,8 @@ final class DataBankAccount: CatalogueModel {
     
     init(
         rid: Int? = nil,
-        name: String = "",
-        currency: String = "",
+        name: String = "Unset",
+        currency: String = "CHF",
         institution: String? = nil,
         accountTypeRaw: String = "checking",
         archived: Bool = false,
@@ -60,7 +60,7 @@ final class DataBankAccount: CatalogueModel {
     }
     
     convenience init(fromDto dto: DataBankAccountDTO) {
-        self.init()
+        self.init(cache: false)
         self.rid = dto.id
         self.name = dto.name
         self.currency = dto.currency
@@ -80,7 +80,7 @@ final class DataBankAccount: CatalogueModel {
     }
     
     func isValid() -> Bool {
-        return !name.isEmpty && !currency.isEmpty
+        return name.isNotUnset() && !currency.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 
@@ -113,10 +113,10 @@ struct DataBankAccountPayload: Codable, InitializableWithModel {
 }
 
 struct DataBankAccountEditor: EditorProtocol, CachableModel {
-    var name: String?
-    var currency: String?
+    var name: String
+    var currency: String
     var institution: String?
-    var accountTypeRaw: String?
+    var accountTypeRaw: String
     var archived: Bool
     var cache: Bool
     
@@ -130,10 +130,10 @@ struct DataBankAccountEditor: EditorProtocol, CachableModel {
     }
     
     func apply(to bankAccount: DataBankAccount) {
-        if let name = self.name { bankAccount.name = name }
-        if let currency = self.currency { bankAccount.currency = currency }
-        if let institution = self.institution { bankAccount.institution = institution }
-        if let accountTypeRaw = self.accountTypeRaw { bankAccount.accountTypeRaw = accountTypeRaw }
+        bankAccount.name = self.name
+        bankAccount.currency = self.currency
+        bankAccount.institution = self.institution
+        bankAccount.accountTypeRaw = self.accountTypeRaw
         bankAccount.archived = self.archived
         bankAccount.cache = self.cache
     }

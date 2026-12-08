@@ -10,7 +10,11 @@ import SwiftData
 
 struct PlacesPage: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = PlacesPageViewModel()
+    
+    var initialCity: City? = nil
+    var isSheet: Bool = false
     
     @Query(FetchDescriptor<City>(
         predicate: #Predicate { $0.cache == true },
@@ -19,31 +23,39 @@ struct PlacesPage: View {
     
     @State private var placeToEdit: Place?
     @State private var searchText: String = ""
+    @State private var didApplyInitialCity: Bool = false
     
-    private var searchFilteredPlaces: [Place] {
-        guard !searchText.isEmpty else { return viewModel.filteredPlaces }
-        return viewModel.filteredPlaces.filter { place in
-            place.name.localizedCaseInsensitiveContains(searchText) ||
-            (place.city?.name.localizedCaseInsensitiveContains(searchText) ?? false)
-        }
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
     }
     
     private var unsetPlaces: [Place] {
-        searchFilteredPlaces.filter { $0.name == "Unset" || $0.name.isEmpty }
+        viewModel.places.filter { $0.name.isUnset() }
     }
     
     private var validPlaces: [Place] {
-        searchFilteredPlaces.filter { $0.name != "Unset" && !$0.name.isEmpty }
+        if searchQuery.isActive {
+            return viewModel.places.filter { place in
+                place.name.isNotUnset() && searchQuery.matches(cache: place.cache) { query in
+                    place.name.localizedCaseInsensitiveContains(query) ||
+                    (place.city?.name.localizedCaseInsensitiveContains(query) ?? false) ||
+                    (place.address?.localizedCaseInsensitiveContains(query) ?? false)
+                }
+            }
+        }
+        return viewModel.filteredPlaces.filter { $0.name.isNotUnset() }
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                cityFilter
+                if !searchQuery.isActive {
+                    cityFilter
+                }
                 placesList
             }
             .navigationTitle("Places")
-            .searchable(text: $searchText, prompt: "Search Places")
+            .catalogueSearchable(text: $searchText, prompt: "Search Places")
             .simpleLogToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },
@@ -51,10 +63,23 @@ struct PlacesPage: View {
                 fetchArchivedAction: { await viewModel.fetchArchivedFromServer() },
                 purgeArchivedAction: { viewModel.purgeArchivedFromCache() }
             )
+            .toolbar {
+                if isSheet {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+            }
             .onAppear {
                 viewModel.setup(modelContext: modelContext)
+                if !didApplyInitialCity, let initialCity = initialCity {
+                    viewModel.selectedCity = initialCity
+                    didApplyInitialCity = true
+                }
             }
-            .sheet(item: $placeToEdit) { place in
+            .sheet(item: $placeToEdit, onDismiss: {
+                viewModel.fetchFromCache()
+            }) { place in
                 PlaceDetailSheet(place: place, modelContext: modelContext)
             }
         }
@@ -66,6 +91,9 @@ struct PlacesPage: View {
         Section("City Filter") {
             Picker("City", selection: $viewModel.selectedCity) {
                 Text("Select").tag(nil as City?)
+                if let selected = viewModel.selectedCity, !cities.contains(where: { $0.id == selected.id }) {
+                    Text("\(selected.name) (Uncached)").tag(selected as City?)
+                }
                 ForEach(cities) { city in
                     Text(city.name).tag(city as City?)
                 }
@@ -75,7 +103,7 @@ struct PlacesPage: View {
     
     @ViewBuilder
     private var placesList: some View {
-        if !unsetPlaces.isEmpty {
+        if !unsetPlaces.isEmpty && !searchQuery.isActive {
             Section("Needs Configuration / Unset") {
                 ForEach(unsetPlaces) { place in
                     placeRow(place)
@@ -105,7 +133,7 @@ struct PlacesPage: View {
         }
         
         if !others.isEmpty {
-            Section(favorites.isEmpty ? "Places" : "Other Places") {
+            Section(!searchQuery.isActive ? (favorites.isEmpty ? "Places" : "Other Places") : (favorites.isEmpty ? "Search Results" : "Other Results")) {
                 ForEach(others) { place in
                     placeRow(place)
                 }
@@ -117,7 +145,7 @@ struct PlacesPage: View {
             }
         }
         
-        if validPlaces.isEmpty && unsetPlaces.isEmpty && !searchText.isEmpty {
+        if validPlaces.isEmpty && searchQuery.isActive {
             ContentUnavailableView.search(text: searchText)
         }
     }

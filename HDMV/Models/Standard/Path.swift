@@ -119,7 +119,7 @@ final class Path: CatalogueModel {
     }
     
     convenience init(fromDto dto: PathDTO) {
-        self.init()
+        self.init(cache: false)
         self.rid = dto.id
         self.name = dto.name
         self.details = dto.details

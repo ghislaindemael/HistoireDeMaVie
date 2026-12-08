@@ -8,11 +8,17 @@ struct PeoplePage: View {
     @State private var personToEdit: Person?
     @State private var searchText: String = ""
     
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
+    }
+    
     private var filteredPeople: [Person] {
-        guard !searchText.isEmpty else { return viewModel.people }
+        guard searchQuery.isActive else { return viewModel.people }
         return viewModel.people.filter { person in
-            person.formattedName.localizedCaseInsensitiveContains(searchText) ||
-            person.name.localizedCaseInsensitiveContains(searchText)
+            searchQuery.matches(cache: person.cache) { query in
+                person.formattedName.localizedCaseInsensitiveContains(query) ||
+                person.name.localizedCaseInsensitiveContains(query)
+            }
         }
     }
     
@@ -41,12 +47,12 @@ struct PeoplePage: View {
                             personRow(person)
                         }
                     }
-                } else if unsetPeople.isEmpty && !searchText.isEmpty {
+                } else if unsetPeople.isEmpty && searchQuery.isActive {
                     ContentUnavailableView.search(text: searchText)
                 }
             }
             .navigationTitle("People")
-            .searchable(text: $searchText, prompt: "Search People")
+            .catalogueSearchable(text: $searchText, prompt: "Search People")
             .simpleLogToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },

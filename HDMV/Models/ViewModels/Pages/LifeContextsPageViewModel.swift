@@ -82,8 +82,11 @@ class LifeContextsPageViewModel: BasePageViewModel {
     // MARK: User Actions
     
     func createContext() {
-        guard let context = modelContext else { return }
-        let newContext = LifeContext.create(in: context)
-        contexts.append(newContext)
+        if super.createPlaceholderIfNeeded(
+            factory: { LifeContext(syncStatus: .unsynced) },
+            sortDescriptors: [SortDescriptor(\.name)]
+        ) != nil {
+            fetchFromCache()
+        }
     }
 }

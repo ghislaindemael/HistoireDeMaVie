@@ -150,11 +150,19 @@ class BasePageViewModel: ObservableObject {
     ) -> [Model]? {
         guard let context = modelContext else { return nil }
         let fetchedItems = try? context.fetch(FetchDescriptor<Model>())
-        if fetchedItems?.contains(where: { !$0.isValid() }) == true {
+        if fetchedItems?.contains(where: { $0.rid == nil && !$0.isValid() }) == true {
             print("⚠️ Placeholder \(Model.self) already exists. Finish it first!")
+            ToastManager.shared.showToast(
+                message: "Finish the existing Unset item first",
+                systemImage: "exclamationmark.triangle.fill",
+                color: .orange
+            )
             return nil
         }
         let newItem = factory()
+        if var cachable = newItem as? any CachableModel {
+            cachable.cache = true
+        }
         context.insert(newItem)
         save()
         return fetchFromCache(sortDescriptors: sortDescriptors)

@@ -97,15 +97,11 @@ class ActivitiesPageViewModel: BasePageViewModel {
     // MARK: User Actions
     
     func createActivity() {
-        guard let context = modelContext else { return }
-        let newActivity = Activity(syncStatus: .unsynced)
-        
-        context.insert(newActivity)
-        activities.append(newActivity)
-        do {
-            try context.save()
-        } catch {
-            print("Failed to create Activity: \(error)")
+        if super.createPlaceholderIfNeeded(
+            factory: { Activity(cache: true, syncStatus: .unsynced) },
+            sortDescriptors: [SortDescriptor(\.name)]
+        ) != nil {
+            fetchFromCache()
         }
     }
     

@@ -65,7 +65,7 @@ final class Vehicle: CatalogueModel {
     }
     
     convenience init(fromDto dto: VehicleDTO) {
-        self.init()
+        self.init(cache: false)
         self.rid = dto.id
         self.name = dto.name
         self.typeSlug = dto.type_slug
@@ -86,7 +86,7 @@ final class Vehicle: CatalogueModel {
     }
     
     func isValid() -> Bool {
-        return name != nil && typeSlug.isNotUnset()
+        return (name?.isNotUnset() ?? false) && typeSlug.isNotUnset()
     }
     
     var label: String {

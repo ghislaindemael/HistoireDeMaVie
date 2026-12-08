@@ -10,7 +10,10 @@ import SwiftData
 
 struct CitiesPage: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = CitiesPageViewModel()
+    
+    var isSheet: Bool = false
     
     @Query(FetchDescriptor<Country>(
         predicate: #Predicate { $0.cache == true },
@@ -26,30 +29,34 @@ struct CitiesPage: View {
     @State private var searchText: String = ""
     @Query(sort: \City.name) private var allCities: [City]
     
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
+    }
+    
     private var unsetCities: [City] {
         allCities.filter { $0.name.isUnset() }
     }
     
     private var searchResults: [City] {
-        guard !searchText.isEmpty else { return [] }
+        guard searchQuery.isActive else { return [] }
         return allCities.filter { city in
-            city.name.isNotUnset() && (
-                city.name.localizedCaseInsensitiveContains(searchText) ||
-                city.slug.localizedCaseInsensitiveContains(searchText)
-            )
+            city.name.isNotUnset() && searchQuery.matches(cache: city.cache) { query in
+                city.name.localizedCaseInsensitiveContains(query) ||
+                city.slug.localizedCaseInsensitiveContains(query)
+            }
         }
     }
     
     var body: some View {
         NavigationStack {
             Form {
-                if searchText.isEmpty {
+                if !searchQuery.isActive {
                     countryFilter
                 }
                 citiesList
             }
             .navigationTitle("Cities")
-            .searchable(text: $searchText, prompt: "Search Cities")
+            .catalogueSearchable(text: $searchText, prompt: "Search Cities")
             .simpleLogToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },
@@ -57,6 +64,13 @@ struct CitiesPage: View {
                 fetchArchivedAction: { await viewModel.fetchArchivedFromServer() },
                 purgeArchivedAction: { viewModel.purgeArchivedFromCache() }
             )
+            .toolbar {
+                if isSheet {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+            }
             .onAppear {
                 viewModel.setup(modelContext: modelContext)
             }
@@ -80,7 +94,7 @@ struct CitiesPage: View {
     
     @ViewBuilder
     private var citiesList: some View {
-        if !unsetCities.isEmpty && searchText.isEmpty {
+        if !unsetCities.isEmpty && !searchQuery.isActive {
             Section("Needs Configuration / Unset") {
                 ForEach(unsetCities) { city in
                     Button(action: { cityToEdit = city }) {
@@ -100,7 +114,7 @@ struct CitiesPage: View {
             }
         }
         
-        if !searchText.isEmpty {
+        if searchQuery.isActive {
             if !searchResults.isEmpty {
                 Section("Search Results") {
                     ForEach(searchResults) { city in

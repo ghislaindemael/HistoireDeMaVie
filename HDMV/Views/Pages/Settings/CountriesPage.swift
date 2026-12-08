@@ -15,11 +15,17 @@ struct CountriesPage: View {
     @State private var countryToEdit: Country?
     @State private var searchText: String = ""
     
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
+    }
+    
     private var filteredCountries: [Country] {
-        guard !searchText.isEmpty else { return viewModel.items }
+        guard searchQuery.isActive else { return viewModel.items }
         return viewModel.items.filter { country in
-            country.name.localizedCaseInsensitiveContains(searchText) ||
-            country.slug.localizedCaseInsensitiveContains(searchText)
+            searchQuery.matches(cache: country.cache) { query in
+                country.name.localizedCaseInsensitiveContains(query) ||
+                country.slug.localizedCaseInsensitiveContains(query)
+            }
         }
     }
     
@@ -48,12 +54,12 @@ struct CountriesPage: View {
                             countryRow(country)
                         }
                     }
-                } else if unsetCountries.isEmpty && !searchText.isEmpty {
+                } else if unsetCountries.isEmpty && searchQuery.isActive {
                     ContentUnavailableView.search(text: searchText)
                 }
             }
             .navigationTitle("Countries")
-            .searchable(text: $searchText, prompt: "Search Countries")
+            .catalogueSearchable(text: $searchText, prompt: "Search Countries")
             .simpleLogToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },

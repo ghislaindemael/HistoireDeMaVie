@@ -65,6 +65,7 @@ final class Country: CatalogueModel, EditableModel {
             name: dto.name,
             rid: dto.id,
             timezone: dto.timezone ?? Self.defaultTimeZoneIdentifier(forSlug: dto.slug),
+            cache: false,
             archived: dto.archived,
             syncStatus: .synced
         )

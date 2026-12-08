@@ -138,17 +138,9 @@ class MyInteractionsPageViewModel: ObservableObject {
         guard let context = modelContext else { return }
         let creationDate = (date ?? filterDate).smartCreationTime
         updateFilterDateIfNeeded(for: creationDate)
-        let newInteraction = Interaction(
-            timeStart: creationDate
-        )
-        context.insert(newInteraction)
-        do {
-            try context.save()
-            self.interactions.append(newInteraction)
-            self.interactions.sort { $0.timeStart > $1.timeStart }
-        } catch {
-            print("Failed to create interaction: \(error)")
-        }
+        let newInteraction = Interaction.create(in: context, date: creationDate)
+        self.interactions.append(newInteraction)
+        self.interactions.sort { $0.timeStart > $1.timeStart }
     }
     
     func deleteInteraction(_ interaction: Interaction) {

@@ -222,8 +222,8 @@ struct TransactionPayload: Codable, InitializableWithModel {
     let type_id: Int?
     @ExplicitNull var parent_instance_id: Int?
     @ExplicitNull var parent_trip_id: Int?
-    let source_account_id: Int?
-    let target_account_id: Int?
+    @ExplicitNull var source_account_id: Int?
+    @ExplicitNull var target_account_id: Int?
     let context_ids: [Int]
     let linked_file_paths: [String]?
     
@@ -250,8 +250,8 @@ struct TransactionPayload: Codable, InitializableWithModel {
         self.type_id = transaction.typeRid
         self.parent_instance_id = transaction.parentInstance?.rid ?? transaction.parentInstanceRid
         self.parent_trip_id = transaction.parentTrip?.rid ?? transaction.parentTripRid
-        self.source_account_id = transaction.sourceAccountRid
-        self.target_account_id = transaction.targetAccountRid
+        self.source_account_id = transaction.sourceAccount?.rid ?? transaction.sourceAccountRid
+        self.target_account_id = transaction.targetAccount?.rid ?? transaction.targetAccountRid
         self.context_ids = transaction.contextRids
         self.linked_file_paths = transaction.linkedFilePaths.isEmpty ? nil : transaction.linkedFilePaths
         
@@ -369,10 +369,10 @@ struct TransactionEditor: EditorProtocol, LinkedParent {
         
         
         transaction.sourceAccount = self.sourceAccount
-        transaction.sourceAccountRid = self.sourceAccount?.rid ?? self.sourceAccountRid
+        transaction.sourceAccountRid = self.sourceAccount != nil ? self.sourceAccount?.rid : nil
         
         transaction.targetAccount = self.targetAccount
-        transaction.targetAccountRid = self.targetAccount?.rid ?? self.targetAccountRid
+        transaction.targetAccountRid = self.targetAccount != nil ? self.targetAccount?.rid : nil
         
         transaction.contextRids = self.contextRids
         transaction.linkedFilePaths = self.linkedFilePaths

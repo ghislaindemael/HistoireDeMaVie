@@ -41,36 +41,43 @@ struct PathsPage: View {
         }
     }
     
-    private var searchFilteredPaths: [Path] {
-        guard !searchText.isEmpty else { return cityFilteredPaths }
-        let matchingPlaceRids = Set(
-            places
-                .filter { $0.name.localizedCaseInsensitiveContains(searchText) }
-                .compactMap { $0.rid }
-        )
-        return cityFilteredPaths.filter { path in
-            path.name.localizedCaseInsensitiveContains(searchText) ||
-            path.placeStartRids.contains { matchingPlaceRids.contains($0) } ||
-            path.placeEndRids.contains { matchingPlaceRids.contains($0) }
-        }
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
     }
     
     private var unsetPaths: [Path] {
-        searchFilteredPaths.filter { $0.name == "Unset" || $0.name.isEmpty }
+        paths.filter { $0.name.isUnset() }
     }
     
     private var validPaths: [Path] {
-        searchFilteredPaths.filter { $0.name != "Unset" && !$0.name.isEmpty }
+        if searchQuery.isActive {
+            let matchingPlaceRids = Set(
+                searchQuery.text.isEmpty ? [] :
+                places
+                    .filter { $0.name.localizedCaseInsensitiveContains(searchQuery.text) }
+                    .compactMap { $0.rid }
+            )
+            return paths.filter { path in
+                path.name.isNotUnset() && searchQuery.matches(cache: path.cache) { query in
+                    path.name.localizedCaseInsensitiveContains(query) ||
+                    path.placeStartRids.contains { matchingPlaceRids.contains($0) } ||
+                    path.placeEndRids.contains { matchingPlaceRids.contains($0) }
+                }
+            }
+        }
+        return cityFilteredPaths.filter { $0.name.isNotUnset() }
     }
     
     var body: some View {
         NavigationStack {
             Form {
-                cityFilterPicker
+                if !searchQuery.isActive {
+                    cityFilterPicker
+                }
                 pathsList
             }
             .navigationTitle("Paths")
-            .searchable(text: $searchText, prompt: "Search Paths")
+            .catalogueSearchable(text: $searchText, prompt: "Search Paths")
             .simpleLogToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },
@@ -103,7 +110,7 @@ struct PathsPage: View {
     
     @ViewBuilder
     private var pathsList: some View {
-        if !unsetPaths.isEmpty {
+        if !unsetPaths.isEmpty && !searchQuery.isActive {
             Section("Needs Configuration / Unset") {
                 ForEach(unsetPaths) { path in
                     pathRow(path)
@@ -112,12 +119,12 @@ struct PathsPage: View {
         }
         
         if !validPaths.isEmpty {
-            Section("Paths") {
+            Section(!searchQuery.isActive ? "Paths" : "Search Results") {
                 ForEach(validPaths) { path in
                     pathRow(path)
                 }
             }
-        } else if unsetPaths.isEmpty && !searchText.isEmpty {
+        } else if searchQuery.isActive {
             ContentUnavailableView.search(text: searchText)
         }
     }

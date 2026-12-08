@@ -13,7 +13,7 @@ class VehiclesPageViewModel: BasePageViewModel {
     
     private var vehicleSyncer: VehicleSyncer?
     
-    @Published private var vehicles: [Vehicle] = []
+    @Published var vehicles: [Vehicle] = []
     @Published var filteredVehicles: [Vehicle] = []
     @Published var selectedType: VehicleType? = .car
     
@@ -27,7 +27,7 @@ class VehiclesPageViewModel: BasePageViewModel {
     
     // MARK: - Data Loading and Caching
     
-    private func fetchFromCache() {
+    func fetchFromCache() {
         guard let context = modelContext else { return }
         
         do {
@@ -89,17 +89,19 @@ class VehiclesPageViewModel: BasePageViewModel {
     // MARK: - User Actions
     
     func createVehicle() {
-        guard let context = modelContext, let type = selectedType else { return }
-
-        let newVehicle = Vehicle(type: type, syncStatus: .unsynced)
-        context.insert(newVehicle)
-        vehicles.append(newVehicle)
-        filteredVehicles.append(newVehicle)
-        
-        do {
-            try context.save()
-        } catch {
-            print("Failed to create Vehicle: \(error)")
+        let sortDescriptors: [SortDescriptor<Vehicle>] = [SortDescriptor(\.name)]
+        if let updatedVehicles = super.createPlaceholderIfNeeded(
+            factory: {
+                Vehicle(
+                    type: selectedType ?? .unset,
+                    cache: true,
+                    syncStatus: .unsynced
+                )
+            },
+            sortDescriptors: sortDescriptors
+        ) {
+            self.vehicles = updatedVehicles
+            refreshFilteredVehicles()
         }
     }
     

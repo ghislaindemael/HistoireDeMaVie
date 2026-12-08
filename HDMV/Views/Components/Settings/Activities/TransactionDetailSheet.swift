@@ -5,10 +5,62 @@ struct TransactionDetailSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     
-    @Query(filter: #Predicate<DataBankAccount> { $0.archived == false }) private var bankAccounts: [DataBankAccount]
+    @Query(FetchDescriptor<DataBankAccount>(
+        predicate: #Predicate { $0.cache == true && $0.archived == false },
+        sortBy: [SortDescriptor(\.name)]
+    )) private var bankAccounts: [DataBankAccount]
     @Query(filter: #Predicate<DataLogOption> { $0.archived == false }) private var allOptions: [DataLogOption]
     @StateObject var viewModel: TransactionDetailSheetViewModel
     @State private var isShowingOptionSelector: Bool = false
+    @State private var isShowingBankAccountsSheet: Bool = false
+    
+    private var selectableBankAccounts: [DataBankAccount] {
+        bankAccounts.filter { $0.name.isNotUnset() }
+    }
+    
+    private func bankAccountLabel(for account: DataBankAccount?) -> String {
+        guard let account else { return "None" }
+        if !selectableBankAccounts.contains(where: { $0.id == account.id }) {
+            return account.cache ? account.name : "\(account.name) (Uncached)"
+        }
+        return account.name
+    }
+    
+    @ViewBuilder
+    private func bankAccountPicker(title: String, selection: Binding<DataBankAccount?>) -> some View {
+        LabeledContent(title) {
+            Menu {
+                Picker(title, selection: selection) {
+                    Text("None").tag(DataBankAccount?(nil))
+                    if let selected = selection.wrappedValue,
+                       !selectableBankAccounts.contains(where: { $0.id == selected.id }) {
+                        Text(selected.cache ? selected.name : "\(selected.name) (Uncached)")
+                            .tag(DataBankAccount?(selected))
+                    }
+                    ForEach(selectableBankAccounts) { account in
+                        Text(account.name).tag(DataBankAccount?(account))
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                
+                Divider()
+                Button {
+                    isShowingBankAccountsSheet = true
+                } label: {
+                    Label("Show all bank accounts", systemImage: "list.bullet")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(bankAccountLabel(for: selection.wrappedValue))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                }
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
     
     private var globalTransactionOptions: [DataLogOption] {
         allOptions.filter { $0.config?.isForTransaction == true }
@@ -162,19 +214,8 @@ struct TransactionDetailSheet: View {
                 
                 // MARK: - 3.5 Accounts
                 Section("Accounts") {
-                    Picker("Source Account", selection: $viewModel.editor.sourceAccount) {
-                        Text("None").tag(DataBankAccount?(nil))
-                        ForEach(bankAccounts) { account in
-                            Text(account.name).tag(DataBankAccount?(account))
-                        }
-                    }
-                    
-                    Picker("Target Account", selection: $viewModel.editor.targetAccount) {
-                        Text("None").tag(DataBankAccount?(nil))
-                        ForEach(bankAccounts) { account in
-                            Text(account.name).tag(DataBankAccount?(account))
-                        }
-                    }
+                    bankAccountPicker(title: "Source Account", selection: $viewModel.editor.sourceAccount)
+                    bankAccountPicker(title: "Target Account", selection: $viewModel.editor.targetAccount)
                 }
                 
                 // MARK: - 4. Advanced Accounting
@@ -251,6 +292,9 @@ struct TransactionDetailSheet: View {
                 globalOptions: globalTransactionOptions,
                 decodedLogDetails: $viewModel.editor.decodedLogDetails
             )
+            .sheet(isPresented: $isShowingBankAccountsSheet) {
+                DataBankAccountsPage(isSheet: true)
+            }
         }
     }
 }

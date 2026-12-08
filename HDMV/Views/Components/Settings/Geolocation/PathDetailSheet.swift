@@ -131,7 +131,7 @@ struct PathDetailSheet: View {
             Text("Elevation Loss (D-): \(viewModel.editor.metrics.elevationLoss, specifier: "%.1f") m")
             Text("GeoJSON track points: \(viewModel.editor.geojson_track?.coordinates.count ?? 0)")
             
-            if let track = viewModel.editor.geojson_track {
+            if viewModel.editor.geojson_track != nil {
                 Button(action: { isShowingTrackMap = true }) {
                     Label("View GPS Track", systemImage: "map")
                         .foregroundStyle(.blue)

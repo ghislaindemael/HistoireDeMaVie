@@ -84,7 +84,7 @@ final class LifeContext: Identifiable, Hashable, SyncableModel, EditableModel, C
     }
     
     func isValid() -> Bool {
-        guard !name.isEmpty else { return false }
+        guard name.isNotUnset() else { return false }
         
         if let pRid = parentRid, let currentRid = rid {
             guard pRid != currentRid else {

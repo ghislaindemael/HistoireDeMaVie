@@ -14,12 +14,18 @@ struct PlaceTypesPage: View {
     @State private var searchText: String = ""
     @State private var expandedPaths: Set<String> = []
     
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
+    }
+    
     private var filteredPlaceTypes: [PlaceType] {
-        guard !searchText.isEmpty else { return viewModel.items }
+        guard searchQuery.isActive else { return viewModel.items }
         return viewModel.items.filter { type in
-            type.name.localizedCaseInsensitiveContains(searchText) ||
-            type.slug.localizedCaseInsensitiveContains(searchText) ||
-            (type.category?.localizedCaseInsensitiveContains(searchText) ?? false)
+            searchQuery.matches(cache: type.cache) { query in
+                type.name.localizedCaseInsensitiveContains(query) ||
+                type.slug.localizedCaseInsensitiveContains(query) ||
+                (type.category?.localizedCaseInsensitiveContains(query) ?? false)
+            }
         }
     }
     
@@ -72,7 +78,7 @@ struct PlaceTypesPage: View {
                             CategoryFolderNodeView(
                                 node: folder,
                                 expandedPaths: $expandedPaths,
-                                forceExpand: !searchText.isEmpty
+                                forceExpand: searchQuery.isActive
                             ) { type in
                                 placeTypeRow(type)
                             }
@@ -88,12 +94,12 @@ struct PlaceTypesPage: View {
                     }
                 }
                 
-                if validPlaceTypes.isEmpty && unsetPlaceTypes.isEmpty && !searchText.isEmpty {
+                if validPlaceTypes.isEmpty && unsetPlaceTypes.isEmpty && searchQuery.isActive {
                     ContentUnavailableView.search(text: searchText)
                 }
             }
             .navigationTitle("Place Types")
-            .searchable(text: $searchText, prompt: "Search Place Types")
+            .catalogueSearchable(text: $searchText, prompt: "Search Place Types")
             .logPageToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },

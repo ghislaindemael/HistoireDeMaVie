@@ -24,10 +24,11 @@ struct PlaceSelectorView: View {
     @State private var initialPlace: Place?
     @State private var uncachedPlaceholder: Place?
     @State private var uncachedCity: City?
-    @State private var showAllPlaces: Bool = false
     
     @State private var suggestedPlace: Place?
     @State private var showSuggestion: Bool = true
+    @State private var isShowingPlacesSheet: Bool = false
+    @State private var isShowingCitiesSheet: Bool = false
     
     // MARK: - Init
     
@@ -71,29 +72,17 @@ struct PlaceSelectorView: View {
         sortBy: [SortDescriptor(\.name)]))
     private var cities: [City]
     
+    @Query(FetchDescriptor<Place>(
+        predicate: #Predicate { $0.cache == true },
+        sortBy: [SortDescriptor(\.name)]))
+    private var cachedPlaces: [Place]
+    
     @Query(FetchDescriptor<TransitLine>())
     private var transitLines: [TransitLine]
     
-    private var hasActiveFilter: Bool {
-        if selectedVehicle != nil {
-            return true
-        }
-        if let activity = selectedActivity,
-           (!activity.allowedPlaceRids.isEmpty || !activity.allowedPlaceTypeRids.isEmpty) {
-            return true
-        }
-        return false
-    }
-    
     private var placesForSelectedCity: [Place] {
         guard let cityId = displayCityId else { return [] }
-        let predicate = #Predicate<Place> {
-            $0.cityRid == cityId &&
-            $0.cache == true
-        }
-        let descriptor = FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\Place.name)])
-        let allPlacesInCity = (try? modelContext.fetch(descriptor)) ?? []
-        
+        let allPlacesInCity = cachedPlaces.filter { $0.cityRid == cityId }
         return filterPlaces(allPlacesInCity)
     }
     
@@ -140,8 +129,6 @@ struct PlaceSelectorView: View {
             }
             return true
         }
-        
-        guard !showAllPlaces else { return filteredByOptions }
         
         return filteredByOptions.filter { place in
             if let vehicle = selectedVehicle, !isPlaceAllowedForVehicle(place, vehicle: vehicle) {
@@ -192,6 +179,17 @@ struct PlaceSelectorView: View {
                 .padding(.top, 4)
             }
         }
+        .sheet(isPresented: $isShowingPlacesSheet, onDismiss: {
+            computeSuggestedPlace()
+        }) {
+            PlacesPage(
+                initialCity: cities.first(where: { $0.rid == displayCityId }) ?? uncachedCity,
+                isSheet: true
+            )
+        }
+        .sheet(isPresented: $isShowingCitiesSheet) {
+            CitiesPage(isSheet: true)
+        }
         .onAppear {
             initializeState()
             computeSuggestedPlace()
@@ -220,16 +218,50 @@ struct PlaceSelectorView: View {
         }
     }
     
+    private var selectedCityLabel: String {
+        guard let cityId = displayCityId else {
+            return "Select a City"
+        }
+        if let city = cities.first(where: { $0.rid == cityId }) {
+            return city.name
+        }
+        if let uncached = uncachedCity, uncached.rid == cityId {
+            return "\(uncached.name) (Uncached)"
+        }
+        return "Select a City"
+    }
+    
     private var cityPicker: some View {
-        Picker("City", selection: $displayCityId) {
-            Text("Select a City").tag(nil as Int?)
-            
-            if let uncached = uncachedCity {
-                Text("\(uncached.name) (Uncached)").tag(uncached.rid as Int?)
-            }
-            
-            ForEach(cities) { city in
-                Text(city.name).tag(city.rid as Int?)
+        LabeledContent("City") {
+            Menu {
+                Picker("City", selection: $displayCityId) {
+                    Text("Select a City").tag(nil as Int?)
+                    
+                    if let uncached = uncachedCity, !cities.contains(where: { $0.rid == uncached.rid }) {
+                        Text("\(uncached.name) (Uncached)").tag(uncached.rid as Int?)
+                    }
+                    
+                    ForEach(cities) { city in
+                        Text(city.name).tag(city.rid as Int?)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                
+                Divider()
+                Button {
+                    isShowingCitiesSheet = true
+                } label: {
+                    Label("Show all cities", systemImage: "list.bullet")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(selectedCityLabel)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                }
+                .foregroundStyle(.secondary)
             }
         }
         .onChange(of: displayCityId) { oldId, newId in
@@ -239,33 +271,59 @@ struct PlaceSelectorView: View {
         }
     }
     
+    private var selectedPlaceLabel: String {
+        guard let selected = selectedPlace, selected.cityRid == displayCityId else {
+            return "Select a Place"
+        }
+        if !placesForSelectedCity.contains(where: { $0.id == selected.id }) {
+            return selected.cache ? selected.name : "\(selected.name) (Uncached)"
+        }
+        return selected.name
+    }
+    
     private var placePicker: some View {
-        Picker("Place", selection: $selectedPlace) {
-            Text("Select a Place").tag(nil as Place?)
-            
-            if let selected = selectedPlace, !placesForSelectedCity.contains(where: { $0.id == selected.id }) {
-                if selected.cityRid == displayCityId {
-                    Text(selected.cache ? selected.name : "\(selected.name) (Uncached)").tag(selected as Place?)
+        LabeledContent("Place") {
+            Menu {
+                Picker("Place", selection: $selectedPlace) {
+                    Text("Select a Place").tag(nil as Place?)
+                    
+                    if let selected = selectedPlace, !placesForSelectedCity.contains(where: { $0.id == selected.id }) {
+                        if selected.cityRid == displayCityId {
+                            Text(selected.cache ? selected.name : "\(selected.name) (Uncached)").tag(selected as Place?)
+                        }
+                    }
+                    
+                    let favorites = placesForSelectedCity.filter { $0.isFavorite }
+                    let others = placesForSelectedCity.filter { !$0.isFavorite }
+                    
+                    if !favorites.isEmpty {
+                        ForEach(favorites) { place in
+                            Text(place.name).tag(place as Place?)
+                        }
+                        Divider()
+                    }
+                    
+                    ForEach(others) { place in
+                        Text(place.name).tag(place as Place?)
+                    }
                 }
-            }
-            
-            let favorites = placesForSelectedCity.filter { $0.isFavorite }
-            let others = placesForSelectedCity.filter { !$0.isFavorite }
-            
-            if !favorites.isEmpty {
-                ForEach(favorites) { place in
-                    Text(place.name).tag(place as Place?)
+                .pickerStyle(.inline)
+                .labelsHidden()
+                
+                Divider()
+                Button {
+                    isShowingPlacesSheet = true
+                } label: {
+                    Label("Show all places", systemImage: "list.bullet")
                 }
-                Divider()
-            }
-            
-            ForEach(others) { place in
-                Text(place.name).tag(place as Place?)
-            }
-            
-            if hasActiveFilter {
-                Divider()
-                Toggle("Show all places", isOn: $showAllPlaces)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(selectedPlaceLabel)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                }
+                .foregroundStyle(.secondary)
             }
         }
         .onChange(of: selectedPlace) { _, newPlace in

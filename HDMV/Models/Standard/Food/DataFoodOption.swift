@@ -86,7 +86,7 @@ final class DataFoodOption: Identifiable, Hashable, CatalogueModel {
     }
     
     func isValid() -> Bool {
-        return slug != "unset" && name != "Unset"
+        return slug.isNotUnset() && name.isNotUnset()
     }
     
     var hasUnsyncedChanges: Bool { return self.syncStatus != .synced }

@@ -69,7 +69,7 @@ final class DataFoodRecipe: Identifiable, Hashable, CatalogueModel, TreeSelectab
     }
     
     func isValid() -> Bool {
-        return name != "Unset" && !name.isEmpty
+        return name.isNotUnset()
     }
     
     var hasUnsyncedChanges: Bool { return self.syncStatus != .synced }

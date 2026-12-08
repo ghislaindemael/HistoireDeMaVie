@@ -13,7 +13,7 @@ class PlacesPageViewModel: BasePageViewModel {
     
     private var placeSyncer: PlaceSyncer?
     
-    @Published private var places: [Place] = []
+    @Published var places: [Place] = []
     @Published var filteredPlaces: [Place] = []
     
     @Published var selectedCity: City? {
@@ -32,7 +32,7 @@ class PlacesPageViewModel: BasePageViewModel {
     
     // MARK: - Data Loading and Caching
     
-    private func fetchFromCache() {
+    func fetchFromCache() {
         guard let context = modelContext else { return }
         
         do {
@@ -98,18 +98,20 @@ class PlacesPageViewModel: BasePageViewModel {
     // MARK: - User Actions
     
     func createPlace() {
-        guard let context = modelContext else { return }
-        let newPlace = Place(syncStatus: .unsynced)
-        newPlace.cityRid = selectedCity?.rid
-        
-        context.insert(newPlace)
-        places.append(newPlace)
-        filteredPlaces.append(newPlace)
-        
-        do {
-            try context.save()
-        } catch {
-            print("Failed to create Place: \(error)")
+        let sortDescriptors: [SortDescriptor<Place>] = [SortDescriptor(\.name)]
+        if let updatedPlaces = super.createPlaceholderIfNeeded(
+            factory: {
+                Place(
+                    cityRid: selectedCity?.rid,
+                    city: selectedCity,
+                    cache: true,
+                    syncStatus: .unsynced
+                )
+            },
+            sortDescriptors: sortDescriptors
+        ) {
+            self.places = updatedPlaces
+            updateFilteredPlaces()
         }
     }
     

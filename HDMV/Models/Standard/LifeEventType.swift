@@ -45,8 +45,8 @@ final class LifeEventType: Identifiable, Hashable, SyncableModel, EditableModel,
     
     init(
         rid: Int? = nil,
-        name: String,
-        slug: String,
+        name: String = "Unset",
+        slug: String = "!unset",
         parentRid: Int? = nil,
         icon: String? = nil,
         cache: Bool = true,
@@ -91,7 +91,7 @@ final class LifeEventType: Identifiable, Hashable, SyncableModel, EditableModel,
     }
     
     func isValid() -> Bool {
-        return !name.isEmpty && !slug.isEmpty
+        return name.isNotUnset() && slug.isNotUnset()
     }
 }
 

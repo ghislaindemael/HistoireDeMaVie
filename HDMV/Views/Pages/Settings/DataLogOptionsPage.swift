@@ -20,12 +20,18 @@ struct DataLogOptionsPage: View {
     @State private var searchText: String = ""
     @State private var expandedCategories: Set<String> = []
     
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
+    }
+    
     private var filteredOptions: [DataLogOption] {
-        guard !searchText.isEmpty else { return options }
+        guard searchQuery.isActive else { return options }
         return options.filter { option in
-            option.name.localizedCaseInsensitiveContains(searchText) ||
-            option.slug.localizedCaseInsensitiveContains(searchText) ||
-            (option.category?.localizedCaseInsensitiveContains(searchText) ?? false)
+            searchQuery.matches(cache: option.cache) { query in
+                option.name.localizedCaseInsensitiveContains(query) ||
+                option.slug.localizedCaseInsensitiveContains(query) ||
+                (option.category?.localizedCaseInsensitiveContains(query) ?? false)
+            }
         }
     }
     
@@ -173,7 +179,7 @@ struct DataLogOptionsPage: View {
                         CategoryFolderNodeView(
                             node: folder,
                             expandedPaths: $expandedCategories,
-                            forceExpand: !searchText.isEmpty
+                            forceExpand: searchQuery.isActive
                         ) { option in
                             optionRow(option)
                         }

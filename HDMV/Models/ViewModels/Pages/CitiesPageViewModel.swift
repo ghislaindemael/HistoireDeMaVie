@@ -55,8 +55,8 @@ class CitiesPageViewModel: BasePageViewModel {
     // MARK: - User Actions
             
     func createCity() {
-        if let items = super.createPlaceholderIfNeeded(factory: { 
-            let city = City(syncStatus: .unsynced)
+        if let items = super.createPlaceholderIfNeeded(factory: {
+            let city = City(cache: true, syncStatus: .unsynced)
             city.setCountry(selectedCountry)
             return city
         }, sortDescriptors: sortDescriptors) {

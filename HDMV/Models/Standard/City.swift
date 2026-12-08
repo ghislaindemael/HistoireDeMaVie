@@ -63,7 +63,7 @@ final class City: CatalogueModel{
     
     // MARK: - Convenience from DTO
     convenience init(fromDto dto: CityDTO) {
-        self.init()
+        self.init(cache: false)
         self.rid = dto.id
         self.slug = dto.slug
         self.name = dto.name

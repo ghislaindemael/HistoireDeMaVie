@@ -127,6 +127,7 @@ final class Place: CatalogueModel, EditableModel {
             isVirtual: dto.is_virtual ?? false,
             placeTypeRid: dto.place_type_id,
             secondaryPlaceTypeRids: dto.secondary_place_type_ids ?? [],
+            cache: false,
             archived: dto.archived,
             allowedVehicleRids: dto.allowed_vehicle_ids ?? [],
             allowedVehicleTypeSlugs: dto.allowed_vehicle_type_slugs ?? [],
@@ -163,7 +164,7 @@ final class Place: CatalogueModel, EditableModel {
     }
     
     func isValid() -> Bool {
-        return name != "Unset" && name.count > 0 && cityRid != nil
+        return name.isNotUnset() && cityRid != nil
     }
     
     var resolvedCity: City? {

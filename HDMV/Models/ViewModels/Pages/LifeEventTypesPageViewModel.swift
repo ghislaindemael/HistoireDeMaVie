@@ -82,15 +82,11 @@ class LifeEventTypesPageViewModel: BasePageViewModel {
     // MARK: User Actions
     
     func createLifeEventType() {
-        guard let context = modelContext else { return }
-        let newType = LifeEventType(name: "New Type", slug: "new_type", syncStatus: .unsynced)
-        
-        context.insert(newType)
-        lifeEventTypes.append(newType)
-        do {
-            try context.save()
-        } catch {
-            print("Failed to create LifeEvent Type: \(error)")
+        if super.createPlaceholderIfNeeded(
+            factory: { LifeEventType(name: "Unset", slug: "!unset", cache: true, syncStatus: .unsynced) },
+            sortDescriptors: [SortDescriptor(\.name)]
+        ) != nil {
+            fetchFromCache()
         }
     }
     

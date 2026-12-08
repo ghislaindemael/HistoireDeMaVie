@@ -10,35 +10,49 @@ import SwiftData
 
 struct VehiclesPage: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @StateObject var viewModel = VehiclesPageViewModel()
+    
+    var isSheet: Bool = false
     
     @State private var vehicleToEdit: Vehicle?
     @State private var searchText: String = ""
     
-    private var searchFilteredVehicles: [Vehicle] {
-        guard !searchText.isEmpty else { return viewModel.filteredVehicles }
-        return viewModel.filteredVehicles.filter { vehicle in
-            (vehicle.name?.localizedCaseInsensitiveContains(searchText) ?? false) ||
-            vehicle.typeSlug.localizedCaseInsensitiveContains(searchText)
-        }
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
+    }
+    
+    private func isVehicleUnset(_ vehicle: Vehicle) -> Bool {
+        (vehicle.name ?? "").isUnset() || vehicle.typeSlug.isUnset()
     }
     
     private var unsetVehicles: [Vehicle] {
-        searchFilteredVehicles.filter { ($0.name ?? "").isEmpty || $0.name == "Unset" || $0.typeSlug.isUnset() }
+        viewModel.vehicles.filter { isVehicleUnset($0) }
     }
     
     private var validVehicles: [Vehicle] {
-        searchFilteredVehicles.filter { !($0.name ?? "").isEmpty && $0.name != "Unset" && $0.typeSlug.isNotUnset() }
+        if searchQuery.isActive {
+            return viewModel.vehicles.filter { vehicle in
+                !isVehicleUnset(vehicle) && searchQuery.matches(cache: vehicle.cache) { query in
+                    (vehicle.name?.localizedCaseInsensitiveContains(query) ?? false) ||
+                    vehicle.typeSlug.localizedCaseInsensitiveContains(query) ||
+                    (vehicle.city?.name.localizedCaseInsensitiveContains(query) ?? false)
+                }
+            }
+        }
+        return viewModel.filteredVehicles.filter { !isVehicleUnset($0) }
     }
     
     var body: some View {
         NavigationStack {
             Form {
-                typeFilter
+                if !searchQuery.isActive {
+                    typeFilter
+                }
                 vehiclesList
             }
             .navigationTitle("Vehicles")
-            .searchable(text: $searchText, prompt: "Search Vehicles")
+            .catalogueSearchable(text: $searchText, prompt: "Search Vehicles")
             .simpleLogToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },
@@ -46,12 +60,22 @@ struct VehiclesPage: View {
                 fetchArchivedAction: { await viewModel.fetchArchivedFromServer() },
                 purgeArchivedAction: { viewModel.purgeArchivedFromCache() }
             )
+            .toolbar {
+                if isSheet {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+            }
             .onAppear {
                 viewModel.setup(modelContext: modelContext)
             }
-            .onChange(of: viewModel.selectedType) { viewModel.refreshFilteredVehicles()
+            .onChange(of: viewModel.selectedType) {
+                viewModel.refreshFilteredVehicles()
             }
-            .sheet(item: $vehicleToEdit) { vehicle in
+            .sheet(item: $vehicleToEdit, onDismiss: {
+                viewModel.fetchFromCache()
+            }) { vehicle in
                 VehicleDetailSheet(vehicle: vehicle, modelContext: modelContext)
             }
         }
@@ -71,7 +95,7 @@ struct VehiclesPage: View {
     
     @ViewBuilder
     private var vehiclesList: some View {
-        if !unsetVehicles.isEmpty {
+        if !unsetVehicles.isEmpty && !searchQuery.isActive {
             Section("Needs Configuration / Unset") {
                 ForEach(unsetVehicles) { vehicle in
                     vehicleRow(vehicle)
@@ -85,7 +109,7 @@ struct VehiclesPage: View {
         }
         
         if !validVehicles.isEmpty {
-            Section("Vehicles") {
+            Section(!searchQuery.isActive ? "Vehicles" : "Search Results") {
                 ForEach(validVehicles) { vehicle in
                     vehicleRow(vehicle)
                 }
@@ -95,7 +119,7 @@ struct VehiclesPage: View {
                     }
                 }
             }
-        } else if unsetVehicles.isEmpty && !searchText.isEmpty {
+        } else if searchQuery.isActive {
             ContentUnavailableView.search(text: searchText)
         }
     }

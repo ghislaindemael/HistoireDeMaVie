@@ -53,7 +53,7 @@ class CountriesPageViewModel: BasePageViewModel {
     // MARK: - User Actions
             
     func createCountry() {
-        if let items = super.createPlaceholderIfNeeded(factory: { Country(syncStatus: .unsynced) }, sortDescriptors: sortDescriptors) {
+        if let items = super.createPlaceholderIfNeeded(factory: { Country(cache: true, syncStatus: .unsynced) }, sortDescriptors: sortDescriptors) {
             self.items = items
         }
     }

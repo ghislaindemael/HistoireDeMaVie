@@ -74,21 +74,24 @@ class PeoplePageViewModel: BasePageViewModel {
 
     
     func createPerson() {
-        guard let context = modelContext else { return }
-        let newPerson = Person(
-            slug: "!unset",
-            name: "Unset",
-            familyName: "Unset",
-            cache: true,
-            syncStatus: .unsynced)
-        context.insert(newPerson)
-        do {
-            try context.save()
-            fetchFromCache()
-        } catch {
-            print("Failed to create Person: \(error)")
+        let sortDescriptors: [SortDescriptor<Person>] = [
+            SortDescriptor(\.familyName),
+            SortDescriptor(\.name)
+        ]
+        if let updated = super.createPlaceholderIfNeeded(
+            factory: {
+                Person(
+                    slug: "!unset",
+                    name: "Unset",
+                    familyName: "Unset",
+                    cache: true,
+                    syncStatus: .unsynced
+                )
+            },
+            sortDescriptors: sortDescriptors
+        ) {
+            self.people = updated
         }
-        
     }
     
     

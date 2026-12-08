@@ -201,7 +201,7 @@ struct TripDetailSheet: View {
                     }
                 )
             }
-            if let track = viewModel.editor.geojsonTrack {
+            if viewModel.editor.geojsonTrack != nil {
                 Button {
                     isShowingTrackMap = true
                 } label: {

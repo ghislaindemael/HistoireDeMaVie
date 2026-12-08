@@ -82,8 +82,11 @@ class DataMediaItemsPageViewModel: BasePageViewModel {
     // MARK: User Actions
     
     func createItem() {
-        guard let context = modelContext else { return }
-        let newItem = DataMediaItem.create(in: context)
-        items.append(newItem)
+        if super.createPlaceholderIfNeeded(
+            factory: { DataMediaItem(syncStatus: .unsynced) },
+            sortDescriptors: [SortDescriptor(\.name)]
+        ) != nil {
+            fetchFromCache()
+        }
     }
 }

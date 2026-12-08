@@ -60,7 +60,7 @@ final class Person: CatalogueModel, EditableModel, CachableObject {
     }
     
     convenience init(fromDto dto: DTO){
-        self.init()
+        self.init(cache: false)
         self.rid = dto.id
         self.slug = dto.slug
         self.name = dto.name

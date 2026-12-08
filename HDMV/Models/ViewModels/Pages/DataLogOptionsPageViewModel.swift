@@ -95,12 +95,18 @@ class DataLogOptionsPageViewModel: BasePageViewModel {
         // Enforce unique slug: only a single unset option can exist at any time
         let descriptor = FetchDescriptor<DataLogOption>()
         if let all = try? context.fetch(descriptor),
-           let existingUnset = all.first(where: { !$0.isValid() || $0.slug == "!unset" || $0.slug.hasPrefix("!") }) {
+           let existingUnset = all.first(where: { $0.rid == nil && (!$0.isValid() || $0.slug == "!unset" || $0.slug.hasPrefix("!")) }) {
             print("⚠️ An unset DataLogOption already exists (\(existingUnset.slug)). Configure it first!")
+            ToastManager.shared.showToast(
+                message: "Finish the existing Unset item first",
+                systemImage: "exclamationmark.triangle.fill",
+                color: .orange
+            )
             return existingUnset
         }
         
         let newOption = DataLogOption(syncStatus: .unsynced)
+        newOption.cache = true
         context.insert(newOption)
         options.insert(newOption, at: 0)
         do {

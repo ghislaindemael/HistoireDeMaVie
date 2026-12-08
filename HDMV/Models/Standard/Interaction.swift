@@ -274,6 +274,21 @@ struct InteractionEditor: EditorProtocol, LinkedParent {
 
 extension Interaction {
     @discardableResult
+    static func create(in context: ModelContext, date: Date) -> Interaction {
+        let smartDate = date.smartCreationTime
+        let isOngoing = abs(smartDate.timeIntervalSinceNow) < 60
+        
+        let newInteraction = Interaction(
+            timeStart: smartDate,
+            timeEnd: isOngoing ? nil : smartDate.addingTimeInterval(3600)
+        )
+        
+        context.insert(newInteraction)
+        try? context.save()
+        return newInteraction
+    }
+    
+    @discardableResult
     static func create(in context: ModelContext, parent: ActivityInstance) -> Interaction {
         // Inherits parent's intelligent dates logic if applicable, or uses parent's start
         let smartDate = parent.timeStart

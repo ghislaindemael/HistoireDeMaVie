@@ -23,7 +23,7 @@ class DataBankAccountsPageViewModel: BasePageViewModel {
     
     // MARK: - Data Loading and Caching
     
-    private func fetchFromCache() {
+    func fetchFromCache() {
         guard let context = modelContext else { return }
         
         do {
@@ -72,5 +72,32 @@ class DataBankAccountsPageViewModel: BasePageViewModel {
         } catch {
             print("Failed to refresh data from server: \(error)")
         }
+    }
+    
+    // MARK: - User Actions
+    
+    func createAccount() {
+        let sortDescriptors: [SortDescriptor<DataBankAccount>] = [SortDescriptor(\.name)]
+        if let updated = super.createPlaceholderIfNeeded(
+            factory: {
+                DataBankAccount(
+                    name: "Unset",
+                    currency: "CHF",
+                    accountTypeRaw: "checking",
+                    cache: true,
+                    syncStatus: .unsynced
+                )
+            },
+            sortDescriptors: sortDescriptors
+        ) {
+            self.accounts = updated
+        }
+    }
+    
+    func deleteAccount(_ account: DataBankAccount) {
+        guard let context = modelContext else { return }
+        context.delete(account)
+        accounts.removeAll { $0.id == account.id }
+        save()
     }
 }
