@@ -31,6 +31,7 @@ struct DynamicOptionsSection: View {
         for item in allItems {
             let opt = item.option ?? allOptions.first(where: { $0.slug == item.slug })
             if let opt = opt {
+                if opt.archived { continue }
                 if seenOptionIds.contains(opt.persistentModelID) { continue }
                 seenOptionIds.insert(opt.persistentModelID)
             }
@@ -62,14 +63,14 @@ struct DynamicOptionsSection: View {
     
     private var oneOffOptions: [DataLogOption] {
         allOptions.filter { option in
-            existingOneOffSlugs.contains(option.slug) && !mappedOptionSlugs.contains(option.slug)
+            !option.archived && existingOneOffSlugs.contains(option.slug) && !mappedOptionSlugs.contains(option.slug)
         }
     }
     
     private var resolvedMappedOptions: [DataLogOption] {
         sortedItems.compactMap { item in
             item.option ?? allOptions.first(where: { $0.slug == item.slug })
-        }
+        }.filter { !$0.archived }
     }
     
     private var groupedMappedOptions: [(category: String, options: [DataLogOption])] {

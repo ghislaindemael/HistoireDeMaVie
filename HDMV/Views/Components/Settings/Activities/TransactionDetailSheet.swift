@@ -51,13 +51,17 @@ struct TransactionDetailSheet: View {
                     Label("Show all bank accounts", systemImage: "list.bullet")
                 }
             } label: {
+                let label = bankAccountLabel(for: selection.wrappedValue)
                 HStack(spacing: 4) {
-                    Text(bankAccountLabel(for: selection.wrappedValue))
+                    Text(label)
                         .lineLimit(1)
+                        .id(label)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
                 }
-                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(.primary)
+                .transaction { $0.animation = nil }
             }
         }
     }

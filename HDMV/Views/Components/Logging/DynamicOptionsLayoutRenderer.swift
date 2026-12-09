@@ -154,10 +154,13 @@ class DynamicOptionsLayoutEngine {
                 }
                 
                 let isLogged = getValue(for: effectiveSlug) != nil || getValue(for: item.slug) != nil
+                let isArchived = (item.option ?? getOption(for: effectiveSlug))?.archived == true
                 let isRequired = item.required
                 let shouldShow: Bool
                 if isLogged {
                     shouldShow = true
+                } else if isArchived {
+                    shouldShow = false
                 } else if isRequired {
                     shouldShow = true
                 } else if SettingsStore.shared.appMode == .backfill {
@@ -297,11 +300,14 @@ class DynamicOptionsLayoutEngine {
             let views = unrenderedSlugs.compactMap { slug -> AnyView? in
                 let isLogged = getValue(for: slug) != nil
                 let item = items.first(where: { $0.slug == slug || $0.option?.slug == slug })
+                let isArchived = (item?.option ?? getOption(for: slug))?.archived == true
                 let isRequired = item?.required == true
                 
                 let shouldShow: Bool
                 if isLogged {
                     shouldShow = true
+                } else if isArchived {
+                    shouldShow = false
                 } else {
                     if isRequired {
                         shouldShow = true

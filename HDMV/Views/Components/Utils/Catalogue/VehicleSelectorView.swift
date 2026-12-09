@@ -65,10 +65,13 @@ struct VehicleSelectorView: View {
                     HStack(spacing: 4) {
                         Text(selectedVehicleLabel)
                             .lineLimit(1)
+                            .id(selectedVehicleLabel)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption2)
                     }
-                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .foregroundStyle(.primary)
+                    .transaction { $0.animation = nil }
                 }
             }
             if isDrivableSelected {

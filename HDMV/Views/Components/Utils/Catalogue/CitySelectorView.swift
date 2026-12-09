@@ -56,10 +56,13 @@ struct CitySelectorView: View {
                 HStack(spacing: 4) {
                     Text(selectedCityLabel)
                         .lineLimit(1)
+                        .id(selectedCityLabel)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
                 }
-                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(.primary)
+                .transaction { $0.animation = nil }
             }
         }
         .sheet(isPresented: $isShowingCitiesSheet) {

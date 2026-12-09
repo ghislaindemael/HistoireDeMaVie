@@ -160,6 +160,7 @@ struct PlaceSelectorView: View {
             
             if displayCityId != nil {
                 placePicker
+                    .padding(.top, 2)
             }
             
             if showSuggestion, let suggestion = suggestedPlace, suggestion.rid != selectedPlace?.rid {
@@ -258,10 +259,13 @@ struct PlaceSelectorView: View {
                 HStack(spacing: 4) {
                     Text(selectedCityLabel)
                         .lineLimit(1)
+                        .id(selectedCityLabel)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
                 }
-                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(.primary)
+                .transaction { $0.animation = nil }
             }
         }
         .onChange(of: displayCityId) { oldId, newId in
@@ -320,10 +324,13 @@ struct PlaceSelectorView: View {
                 HStack(spacing: 4) {
                     Text(selectedPlaceLabel)
                         .lineLimit(1)
+                        .id(selectedPlaceLabel)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
                 }
-                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(.primary)
+                .transaction { $0.animation = nil }
             }
         }
         .onChange(of: selectedPlace) { _, newPlace in
