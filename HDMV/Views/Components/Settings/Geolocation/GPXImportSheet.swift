@@ -35,9 +35,11 @@ struct GPXImportSheet: View {
     
     @State private var parsedData: ParsedGPXData?
     @State private var isImporting = false
+    @State private var isSyncingMatches = false
     @State private var errorMessage: String?
     
     @State private var intent: GPXImportIntent = .newTrip
+    @State private var hasUserChangedIntent = false
     
     @State private var newPathName: String = "Imported Route"
     @State private var selectedTrip: Trip?
@@ -118,6 +120,9 @@ struct GPXImportSheet: View {
                 Text("Update Path").tag(GPXImportIntent.existingPath)
             }
             .pickerStyle(.menu)
+            .onChange(of: intent) { _, _ in
+                hasUserChangedIntent = true
+            }
         }
     }
     
@@ -131,10 +136,23 @@ struct GPXImportSheet: View {
                         .foregroundStyle(.secondary)
                     
                 case .existingTrip:
-                    Picker("Select Trip", selection: $selectedTrip) {
-                        Text("Select a Trip...").tag(Trip?.none)
-                        ForEach(allTrips.prefix(50)) { trip in
-                            Text("\(trip.timeStart.formatted(date: .abbreviated, time: .shortened))").tag(Trip?.some(trip))
+                    if isSyncingMatches && matchingTrips.isEmpty {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Loading trips around GPX date...")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if matchingTrips.isEmpty {
+                        Text("No trips found on this day (±3h).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Picker("Select Trip", selection: $selectedTrip) {
+                            Text("Select a Trip...").tag(Trip?.none)
+                            ForEach(matchingTrips) { trip in
+                                Text(tripLabel(for: trip)).tag(Trip?.some(trip))
+                            }
                         }
                     }
                     if selectedTrip != nil {
@@ -149,10 +167,24 @@ struct GPXImportSheet: View {
                         .foregroundStyle(.secondary)
 
                 case .existingActivity:
-                    Picker("Select Activity", selection: $selectedActivity) {
-                        Text("Select an Activity...").tag(ActivityInstance?.none)
-                        ForEach(allActivities.prefix(50)) { activity in
-                            Text("\(activity.activity?.name ?? "Activity") - \(activity.timeStart.formatted(date: .abbreviated, time: .shortened))").tag(ActivityInstance?.some(activity))
+                    if isSyncingMatches && matchingActivities.isEmpty {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Loading activities around GPX date...")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if matchingActivities.isEmpty {
+                        Text("No activities found on this day (±3h).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Picker("Select Activity", selection: $selectedActivity) {
+                            Text("Select an Activity...").tag(ActivityInstance?.none)
+                            ForEach(matchingActivities) { activity in
+                                Text("\(activity.activity?.name ?? "Activity") - \(activity.timeStart.formatted(date: .abbreviated, time: .shortened))")
+                                    .tag(ActivityInstance?.some(activity))
+                            }
                         }
                     }
                     if selectedActivity != nil {
@@ -204,6 +236,53 @@ struct GPXImportSheet: View {
     
     // MARK: - Helpers
     
+    /// Day(s) of the GPX recording padded by 3 hours before start-of-day and 3 hours after end-of-day.
+    private var gpxDateWindow: (start: Date, end: Date)? {
+        guard let data = parsedData else { return nil }
+        let calendar = Calendar.current
+        let startDay = calendar.startOfDay(for: data.timeStart)
+        let endDayStart = calendar.startOfDay(for: max(data.timeStart, data.timeEnd))
+        guard let endDayNext = calendar.date(byAdding: .day, value: 1, to: endDayStart) else {
+            return nil
+        }
+        let buffer: TimeInterval = 3 * 3600
+        return (
+            start: startDay.addingTimeInterval(-buffer),
+            end: endDayNext.addingTimeInterval(buffer)
+        )
+    }
+    
+    private var matchingTrips: [Trip] {
+        guard let window = gpxDateWindow else { return [] }
+        return allTrips
+            .filter { trip in
+                let tripEnd = trip.timeEnd ?? trip.timeStart
+                return trip.timeStart < window.end && tripEnd >= window.start
+            }
+            .sorted { $0.timeStart < $1.timeStart }
+    }
+    
+    private var matchingActivities: [ActivityInstance] {
+        guard let window = gpxDateWindow else { return [] }
+        return allActivities
+            .filter { activity in
+                let activityEnd = activity.timeEnd ?? activity.timeStart
+                return activity.timeStart < window.end && activityEnd >= window.start
+            }
+            .sorted { $0.timeStart < $1.timeStart }
+    }
+    
+    private func tripLabel(for trip: Trip) -> String {
+        let timeStr = trip.timeStart.formatted(date: .abbreviated, time: .shortened)
+        let gpxBadge = trip.geojsonTrack != nil ? " [GPX]" : ""
+        if let startName = trip.placeStart?.name, let endName = trip.placeEnd?.name {
+            return "\(timeStr) • \(startName) → \(endName)\(gpxBadge)"
+        } else if let startName = trip.placeStart?.name {
+            return "\(timeStr) • \(startName)\(gpxBadge)"
+        }
+        return "\(timeStr)\(gpxBadge)"
+    }
+    
     private var buttonText: String {
         switch intent {
             case .newTrip: return "Log Trip & Vault File"
@@ -236,17 +315,68 @@ struct GPXImportSheet: View {
             self.parsedData = data
             self.newPathName = "Route: " + data.timeStart.formatted(date: .abbreviated, time: .omitted)
             
-            let calendar = Calendar.current
-            if let matchingTrip = allTrips.first(where: { calendar.isDate($0.timeStart, inSameDayAs: data.timeStart) }) {
-                self.selectedTrip = matchingTrip
-            }
-            if let matchingActivity = allActivities.first(where: { calendar.isDate($0.timeStart, inSameDayAs: data.timeStart) }) {
-                self.selectedActivity = matchingActivity
-            }
+            selectClosestMatches(for: data)
             
+            Task {
+                await syncLogsForGPXWindow(data: data)
+            }
         } else {
             self.errorMessage = "Could not parse this GPX file."
         }
+    }
+    
+    private func selectClosestMatches(for data: ParsedGPXData) {
+        if selectedTrip == nil {
+            selectedTrip = matchingTrips.min(by: {
+                abs($0.timeStart.timeIntervalSince(data.timeStart)) < abs($1.timeStart.timeIntervalSince(data.timeStart))
+            })
+        }
+        if !hasUserChangedIntent,
+           let closest = selectedTrip,
+           abs(closest.timeStart.timeIntervalSince(data.timeStart)) <= 30 * 60 {
+            intent = .existingTrip
+        }
+        if selectedActivity == nil {
+            selectedActivity = matchingActivities.min(by: {
+                abs($0.timeStart.timeIntervalSince(data.timeStart)) < abs($1.timeStart.timeIntervalSince(data.timeStart))
+            })
+        }
+    }
+    
+    @MainActor
+    private func syncLogsForGPXWindow(data: ParsedGPXData) async {
+        guard let window = gpxDateWindow else { return }
+        isSyncingMatches = true
+        defer { isSyncingMatches = false }
+        
+        let calendar = Calendar.current
+        var dayCursor = calendar.startOfDay(for: window.start)
+        let lastDay = calendar.startOfDay(for: window.end)
+        
+        var daysToPull: [Date] = []
+        while dayCursor <= lastDay {
+            daysToPull.append(dayCursor)
+            guard let next = calendar.date(byAdding: .day, value: 1, to: dayCursor) else { break }
+            dayCursor = next
+        }
+        
+        let tripSyncer = TripSyncer(modelContext: modelContext)
+        let activitySyncer = ActivityInstanceSyncer(modelContext: modelContext)
+        
+        for day in daysToPull {
+            do {
+                try await tripSyncer.pullChanges(date: day)
+            } catch {
+                print("⚠️ GPXImportSheet: Failed to pull trips for \(day): \(error)")
+            }
+            do {
+                try await activitySyncer.pullChanges(date: day)
+            } catch {
+                print("⚠️ GPXImportSheet: Failed to pull activities for \(day): \(error)")
+            }
+        }
+        
+        selectClosestMatches(for: data)
     }
     
     // MARK: - Import Routing logic
