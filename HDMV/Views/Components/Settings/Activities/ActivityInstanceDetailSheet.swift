@@ -14,6 +14,7 @@ struct ActivityInstanceDetailSheet: View {
     
     @StateObject var viewModel: ActivityInstanceDetailSheetViewModel
     @State private var isShowingOptionSelector: Bool = false
+    @State private var isShowingOneTimePlaceSheet: Bool = false
     
     let instance: ActivityInstance
     
@@ -76,6 +77,9 @@ struct ActivityInstanceDetailSheet: View {
                 mappings: selectedActivity?.optionMappings ?? [],
                 decodedLogDetails: $viewModel.editor.decodedLogDetails
             )
+        }
+        .sheet(isPresented: $isShowingOneTimePlaceSheet) {
+            OneTimePlaceSheet(placeDetails: detailsPlaceDetailsBinding)
         }
     }
     
@@ -145,16 +149,59 @@ struct ActivityInstanceDetailSheet: View {
             }
             
             if !selectedActivity!.cannot(.link_place) {
-                Section(header: headerView("Place")) {
-                    PlaceSelectorView(
-                        selectedPlace: detailsPlaceBinding,
-                        linkedPlaceRid: viewModel.editor.decodedLogDetails?.place?.placeId,
-                        selectedActivity: selectedActivity,
-                        targetDate: viewModel.editor.timeStart
-                    )
+                Section(header:
+                    Text("Place")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onLongPressGesture(minimumDuration: 0.4) {
+                            let generator = UIImpactFeedbackGenerator(style: .medium)
+                            generator.impactOccurred()
+                            isShowingOneTimePlaceSheet = true
+                        }
+                ) {
+                    if let oneTime = viewModel.editor.decodedLogDetails?.place, oneTime.isOneTimePlace {
+                        Button {
+                            isShowingOneTimePlaceSheet = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "mappin.and.ellipse")
+                                    .foregroundStyle(.orange)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(oneTime.customName ?? "One-Time Place")
+                                        .foregroundStyle(.primary)
+                                    Text("One-time place • Tap to edit")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "pencil")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        PlaceSelectorView(
+                            selectedPlace: detailsPlaceBinding,
+                            linkedPlaceRid: viewModel.editor.decodedLogDetails?.place?.placeId,
+                            selectedActivity: selectedActivity,
+                            targetDate: viewModel.editor.timeStart
+                        )
+                    }
                 }
             }
         }
+    }
+    
+    private var detailsPlaceDetailsBinding: Binding<PlaceDetails?> {
+        Binding<PlaceDetails?>(
+            get: { viewModel.editor.decodedLogDetails?.place },
+            set: { newDetails in
+                if viewModel.editor.decodedLogDetails == nil {
+                    viewModel.editor.decodedLogDetails = LogDetails()
+                }
+                viewModel.editor.decodedLogDetails?.place = newDetails
+            }
+        )
     }
     
     private var detailsPlaceBinding: Binding<Place?> {
@@ -171,6 +218,12 @@ struct ActivityInstanceDetailSheet: View {
                 }
                 viewModel.editor.decodedLogDetails?.place?.place = newPlace
                 viewModel.editor.decodedLogDetails?.place?.placeId = newPlace?.rid
+                if newPlace != nil {
+                    viewModel.editor.decodedLogDetails?.place?.customName = nil
+                    viewModel.editor.decodedLogDetails?.place?.cityId = nil
+                    viewModel.editor.decodedLogDetails?.place?.placeTypeId = nil
+                    viewModel.editor.decodedLogDetails?.place?.coordinates = nil
+                }
             }
         )
     }

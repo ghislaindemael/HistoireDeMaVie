@@ -23,10 +23,22 @@ struct MediaDetails: Codable, Sendable {
 
 struct PlaceDetails: Codable, @unchecked Sendable {
     var placeId: Int?
+    var customName: String?
+    var cityId: Int?
+    var placeTypeId: Int?
+    var coordinates: [Double]? // [lon, lat]
     var place: Place?
+    
+    var isOneTimePlace: Bool {
+        placeId == nil && !(customName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
     
     enum CodingKeys: String, CodingKey {
         case placeId
+        case customName
+        case cityId
+        case placeTypeId
+        case coordinates
         // place is intentionally skipped
     }
     

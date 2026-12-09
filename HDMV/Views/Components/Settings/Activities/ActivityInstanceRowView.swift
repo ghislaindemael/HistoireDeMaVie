@@ -189,8 +189,10 @@ struct ActivityInstanceRowView: View {
     
     @ViewBuilder
     private var linkedPlaceView: some View {
-        let placeId = instance.decodedLogDetails?.place?.placeId
+        let placeDetails = instance.decodedLogDetails?.place
+        let placeId = placeDetails?.placeId
         let hasPlace = placeId != nil
+        let hasOneTimePlace = placeDetails?.isOneTimePlace == true
         let mustLink = instance.activity?.must(.link_place) == true
         let canLinkBackfill = settings.appMode == .backfill && instance.activity?.can(.link_place) == true
         
@@ -199,6 +201,28 @@ struct ActivityInstanceRowView: View {
                 placeRid: placeId,
                 showMapPin: true
             )
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.secondaryBackground)
+            )
+        } else if hasOneTimePlace, let customName = placeDetails?.customName {
+            HStack(spacing: 6) {
+                Image(systemName: "mappin.and.ellipse")
+                    .foregroundStyle(.orange)
+                    .font(.caption)
+                Text(customName)
+                    .font(.subheadline)
+                    .lineLimit(1)
+                Spacer()
+                Text("One-time")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.secondary.opacity(0.15)))
+            }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
